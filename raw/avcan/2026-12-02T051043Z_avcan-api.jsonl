@@ -1,0 +1,3 @@
+{"fetched_utc": "2026-12-02T05:10:43Z", "row": {"airTempAvg": -3.5, "measurementDateTime": "2026-12-02T05:00:00Z", "stationId": 56, "windDirAvg": 95, "windDirCompass": "E", "windSpeedAvg": 0}, "station_id": "avcan_56"}
+{"fetched_utc": "2026-12-02T05:10:43Z", "row": {"airTempAvg": -2.1, "measurementDateTime": "2026-12-02T05:00:00Z", "stationId": 57}, "station_id": "avcan_57"}
+{"fetched_utc": "2026-12-02T05:10:43Z", "row": {"airTempAvg": -1.9, "hourlyPrecip": 1.1, "measurementDateTime": "2026-12-02T05:00:00Z", "newSnow": 1, "snowHeight": 9, "stationId": 58, "windDirAvg": 259, "windDirCompass": "W", "windSpeedAvg": 0}, "station_id": "avcan_58"}
