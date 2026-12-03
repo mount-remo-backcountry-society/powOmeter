@@ -26,6 +26,7 @@ def out(tmp_path):
     v1.mkdir(parents=True)
     (v1 / "recent.csv").write_text(RECENT, encoding="utf-8")
     (v1 / "latest.json").write_text(json.dumps({"station_id": "powometer", "values": {}}), encoding="utf-8")
+    (v1 / "probes.json").write_text(json.dumps({"schema_version": "1.1", "probes": []}), encoding="utf-8")
     (v1 / "sites.json").write_text(json.dumps({"schema_version": "1.1", "sites": [
         {"id": "shames_top_b", "station": "powometer", "name": "Shames top", "elevation_m": 1150, "until_utc": None},
         {"id": "kasiks_high", "station": "avcan_56", "name": "Kasiks High", "licence": MINISTRY}],
@@ -45,7 +46,7 @@ def out(tmp_path):
 def test_builds_the_page_and_files(out):
     d = demo.build(ROOT / "site", out, NOW)
     assert d == out / "demo"
-    for f in ["index.html", "app.js", "style.css", "v1/latest.json", "v1/recent.csv", "v1/sites.json",
+    for f in ["index.html", "app.js", "style.css", "v1/latest.json", "v1/recent.csv", "v1/probes.json", "v1/sites.json",
               "v1/status.json", "v1/nearby_latest.json", "v1/nearby_recent.csv", "webcams/index.json"]:
         assert (d / f).is_file(), f
     assert not (d / "selftest.html").exists()

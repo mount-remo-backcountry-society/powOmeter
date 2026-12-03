@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import OUT, ROOT, hourly, monitor, nearby, pipeline, radio, timing
-from .config import as_utc, load, validate
+from .config import as_utc, load, site_at, validate
 from .decoders.powometer_payload import parse_payload
 
 SCHEMA_VERSION = "1.1"
@@ -143,6 +143,23 @@ def _sites(cfg) -> dict:
     }
 
 
+def _probes(cfg) -> dict:
+    """Snow depth probed by hand (field_visits.yaml `probe`), for the station
+    page. Several probes in one visit: their median, lowest and highest."""
+    out = []
+    for v in cfg.visits:
+        pr = v.get("probe")
+        if not pr:
+            continue
+        t = as_utc(pr["time"])
+        cm = sorted(round(d * 100) for d in pr["depths_m"])
+        out.append({"time_utc": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "station_id": "powometer",
+                    "site_id": site_at(cfg, "powometer", t), "who": v["who"], "where": pr["where"],
+                    "depths_cm": cm, "median_cm": round(float(pd.Series(cm).median())),
+                    "min_cm": cm[0], "max_cm": cm[-1]})
+    return {"schema_version": SCHEMA_VERSION, "probes": sorted(out, key=lambda r: r["time_utc"])}
+
+
 def _datapackage() -> dict:
     fields = [
         {"name": "time_utc", "type": "datetime", "description": "UTC instant of the reading (RFC 3339, Z). Hourly files: the whole hour."},
@@ -245,6 +262,7 @@ def build(out_dir: Path = OUT) -> int:
     dump("status.json", status)
     alarms = [a["message"] for a in status["alarms"]]
     dump("sites.json", _sites(cfg))
+    dump("probes.json", _probes(cfg))
     dump("datapackage.json", _datapackage())
     for doc in ("SCHEMA.md", "CHANGELOG.md"):
         if (ROOT / doc).exists():

@@ -63,6 +63,38 @@ def test_mistakes_are_reported(cfg, name, old, new, expect):
     assert any(expect in p for p in problems), problems
 
 
+PROBE = ("    probe:\n      time: 2026-12-02T20:00:00Z\n"
+         "      depths_m: [0.80]\n      where: area\n")
+
+
+@pytest.mark.parametrize("new,expect", [
+    ("time: 2026-12-02T20:00:00Z", None),
+    ("time: '2026-12-02T13:00:00'", "probe 'time' must be a UTC time"),
+    ("time: 2024-01-01T00:00:00Z", "outside every POW-O-METER site"),
+    ("depths_m: [80]", "probe 'depths_m'"),
+    ("depths_m: 0.80", "probe 'depths_m'"),
+    ("where: under", "probe 'where' must be one of"),
+])
+def test_probe_mistakes_are_reported(cfg, new, expect):
+    key = new.split(":")[0]
+    old = next(line.strip() for line in PROBE.splitlines() if line.strip().startswith(key + ":"))
+    edit(cfg, "field_visits.yaml", PROBE, PROBE.replace(old, new))
+    problems = validate(cfg)
+    if expect is None:
+        assert problems == []
+    else:
+        assert any(expect in p for p in problems), problems
+
+
+def test_probes_file_has_median_range_and_site(cfg):
+    from powometer.build import _probes
+    edit(cfg, "field_visits.yaml", PROBE, PROBE.replace("[0.80]", "[0.85, 0.72, 0.80]"))
+    out = _probes(load(cfg))["probes"]
+    p = next(x for x in out if x["time_utc"] == "2026-12-02T20:00:00Z")
+    assert (p["site_id"], p["depths_cm"], p["median_cm"], p["min_cm"], p["max_cm"], p["who"]) == \
+        ("shames_top_b", [72, 80, 85], 80, 72, 85, "ML")
+
+
 def test_time_strings_need_a_zone():
     """F5: a string without Z would be read as the laptop's local time."""
     assert as_utc("2026-09-26T20:45:00Z").hour == 20

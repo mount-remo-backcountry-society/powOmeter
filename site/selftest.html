@@ -153,6 +153,18 @@
      "Provisional · suspect · spike, C001");
   eq("battery", P.batteryText({ battery_bucket: 3, battery_bucket_upper_v: 3.7 }), "3.6–3.7 V (level 3)");
 
+  // hand probes on the snow chart: only the current site, only in the range
+  const probeFile = { probes: [
+    { time_utc: "2026-09-20T20:00:00Z", site_id: "a", depths_cm: [10], median_cm: 10, min_cm: 10, max_cm: 10 },
+    { time_utc: "2026-12-02T20:00:00Z", site_id: "b", depths_cm: [80], median_cm: 80, min_cm: 80, max_cm: 80 },
+    { time_utc: "2026-12-05T20:00:00Z", site_id: "b", depths_cm: [72, 80, 85], median_cm: 80, min_cm: 72, max_cm: 85 }] };
+  eq("probes in range and site", P.probesIn(probeFile, "b", T("2026-09-01T00:00:00Z"), T("2026-12-03T00:00:00Z"))
+     .map((p) => p.time_utc), ["2026-12-02T20:00:00Z"]);
+  eq("probes: no file", P.probesIn(null, "b", 0, Infinity), []);
+  eq("probe label", probeFile.probes.slice(1).map(P.probeText).concat(
+     P.probeText({ depths_cm: [60, 60], median_cm: 60, min_cm: 60, max_cm: 60 })),
+     ["probe 80 cm", "3 probes 72–85 cm", "2 probes 60 cm"]);
+
   document.getElementById("summary").textContent = failed ? `${failed} of ${n} FAILED` : `All ${n} checks OK`;
   document.title = failed ? "FAIL" : "PASS";
 })();

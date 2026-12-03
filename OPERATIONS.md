@@ -43,6 +43,14 @@ names, email addresses or home locations into the repository.
    - `remount`: true, false, probable or unknown
    - the **snow depth you probed under the sensor**; on bare ground, a tape
      measurement from the sensor face to the ground
+   - **probes shown on the station page:** add `probe` with `time` (UTC),
+     `depths_m` (every probe, e.g. `[0.72, 0.80, 0.85]`) and `where`:
+     `near_sensor` or `area` (the top of `field_visits.yaml` explains them).
+     Probe a few metres from the sensor, **never right under it**: boot
+     prints there stay in the readings all season. Several probes show as
+     their median with a bar from the lowest to the highest. The page shows a
+     probe for up to 30 days (the chart's longest range); `probes.json`
+     keeps them all
 3. **If you re-mounted the sensor** (raised, lowered, moved), close the
    current entry in `config/mounts.yaml` with an `until` time and add a new
    one. The new reference = old reference + the jump in distance at the

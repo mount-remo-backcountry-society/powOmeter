@@ -7,6 +7,15 @@
 # end, UTC), whether the sensor was re-mounted, the snow depth probed under
 # the sensor, and (if the ground is bare) a tape measurement sensor-to-ground.
 # A re-mount also needs a new entry in mounts.yaml.
+#
+# A probe drawn on the station's snow chart: add `probe` with
+#   time:     when it was probed, UTC (BC time + 7 h)
+#   depths_m: every probe in metres, e.g. [0.80] or [0.72, 0.80, 0.85]
+#   where:    near_sensor (a few metres from it; never right under it, which
+#             would disturb the snow it measures) or area (around the station)
+# The page shows the median of the probes, with a bar from the lowest to the
+# highest. Probes are a check, not a calibration: the snow-depth reference
+# comes from mounts.yaml.
 
 visits:
   - date: 2025-01-26
@@ -102,3 +111,13 @@ visits:
     disturbed: {from: 2026-09-26T18:15:00Z, until: 2026-09-26T20:45:00Z}
     tape_sensor_to_ground_m: 3.82
     notes: "Station moved about 70 m (11:15-13:45 local). Old firmware logged during the move; v1.3 started once in place. RTC battery check not done."
+
+  - date: 2026-12-02
+    who: ML
+    work: [probe]
+    remount: false
+    probe:
+      time: 2026-12-02T20:00:00Z
+      depths_m: [0.80]
+      where: area
+    notes: "Visitor probed around the station about 13:00 local; exact spots and number of probes unknown. Station read 61 cm at 19:58 UTC. No echo 21:04-00:24 UTC, cause unknown. A general depth for the area; not used for calibration."

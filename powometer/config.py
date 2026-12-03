@@ -34,6 +34,8 @@ VARIABLES = {"all", "snow_depth", "distance_to_surface", "air_temperature",
 STATISTICS = {"min", "median"}
 REMOUNT = {True, False, "probable", "unknown"}
 INITIALS = re.compile(r"^[A-Z]{2,4}$")
+PROBE_WHERE = {"near_sensor", "area"}  # a few metres from the sensor | around the station
+PROBE_MAX_M = 6.0                     # a deeper probe is a typo (cm instead of m)
 
 
 @dataclass
@@ -88,6 +90,44 @@ def as_utc(v) -> datetime | None:
             raise ValueError(f"{v!r} has no time zone; write UTC with a Z, like 2026-09-26T20:45:00Z")
         return t.astimezone(timezone.utc)
     raise TypeError(f"not a time: {v!r}")
+
+
+def site_at(c: Config, station: str, t: datetime) -> str | None:
+    """The site of `station` at UTC time `t`, or None."""
+    for x in c.sites:
+        if x.get("station") == station and as_utc(x["from"]) <= t and \
+                (x.get("until") is None or t < as_utc(x["until"])):
+            return x["id"]
+    return None
+
+
+def _safe(f):
+    try:
+        return f()
+    except Exception:          # a broken sites.yaml is reported on its own
+        return None
+
+
+def _probe_problems(c: Config, name: str, pr) -> list[str]:
+    """A visit's `probe`: snow depth measured by hand, drawn on the station page."""
+    if not isinstance(pr, dict):
+        return [f"{name}: 'probe' must have time, depths_m and where (see the top of the file)"]
+    out = []
+    try:
+        t = as_utc(pr.get("time"))
+    except Exception:
+        t = None
+    if t is None:
+        out.append(f"{name}: probe 'time' must be a UTC time like 2026-12-02T20:00:00Z (BC time + 7 h)")
+    elif _safe(lambda: site_at(c, "powometer", t)) is None:
+        out.append(f"{name}: probe 'time' {t:%Y-%m-%d %H:%M}Z is outside every POW-O-METER site in sites.yaml")
+    depths = pr.get("depths_m")
+    if not isinstance(depths, list) or not depths or not all(
+            isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= PROBE_MAX_M for x in depths):
+        out.append(f"{name}: probe 'depths_m' must be a list of depths in metres, like [0.80] or [0.72, 0.85]")
+    if pr.get("where") not in PROBE_WHERE:
+        out.append(f"{name}: probe 'where' must be one of {', '.join(sorted(PROBE_WHERE))}")
+    return out
 
 
 def _period_problems(where: str, items: list[dict], key: str = "id") -> list[str]:
@@ -205,6 +245,8 @@ def validate(config_dir: Path = CONFIG, root: Path = ROOT) -> list[str]:
         d = v.get("disturbed")
         if d is not None:
             p += _period_problems("field_visits.yaml visit", [{"id": v.get("date"), **d}])
+        if "probe" in v:
+            p += _probe_problems(c, name, v["probe"])
 
     # corrections
     cids = [x.get("id") for x in c.corrections]

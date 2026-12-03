@@ -19,6 +19,8 @@ Additions only; nothing of v1.0 changes.
   `negative_amount`. Switched on with the Ministry's written permission
   (2026-10); their `licence` in `sites.json` gives the Ministry's credit and
   says it is not liable.
+- `probes.json`: snow depth probed by hand near the station, drawn on the
+  station page's snow chart.
 - `sites.json`: sites of the nearby stations.
 
 ## v1.0: 2026-10-04 (published 2026-10-04)
