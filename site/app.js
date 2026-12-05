@@ -38,6 +38,18 @@
   const CHANGE_HOURS = [24, 48, 72];       // depth change under the snow depth (avalanche standard)
   const CHANGE_TOL_H = 3;                  // its start: the reading nearest that time, within this
                                            // (the radio sends about every 3.4 h)
+  // When the next satellite message is due (shown under the title). The station
+  // wakes on a hardware timer, about every WAKE_MIN minutes (measured on 469
+  // messages, Sep-Dec 2026), and sends when its clock (fixed UTC-8) is in one
+  // of SEND_HOURS (firmware transmissionHours), or at the 5th wake without
+  // sending. A failed send retries at the next wake. Predicted this way, 97%
+  // of messages came within NEXT_WINDOW_MIN of the estimate.
+  // UPDATE THESE if the firmware's send hours or the station's timer change.
+  const WAKE_MIN = 66.5;
+  const SEND_HOURS = [1, 6, 8, 10, 15, 20, 22];
+  const STATION_OFFSET_H = -8;
+  const SEND_WAKES = 5;
+  const NEXT_WINDOW_MIN = 10;
   const REFRESH_MIN = 10;
   const REOPEN_MIN = 2;                    // back on screen after longer than this: refresh
   const CAM_REFRESH_MIN = 5;               // newest webcam image: fetched afresh at most this often
@@ -132,6 +144,13 @@
       const v = Math.round(cm);
       return v < MIN_DEPTH_CM ? `Under ${MIN_DEPTH_CM} cm` : `${v} cm`;
     },
+    /** Whether the snow chart needs its "can't measure under 15 cm" band:
+     *  only while POW-O-METER's line (chart points) dips below MIN_DEPTH_CM
+     *  in the time shown. Once every reading shown is deeper, the band only
+     *  takes space. */
+    shallowBand(points) {
+      return (points || []).some((p) => p.y !== null && p.y < MIN_DEPTH_CM);
+    },
     fmtTemp(c) { return (c < 0 ? "−" : "") + Math.abs(c).toFixed(1) + " °C"; },
     /** The webcam's newest-image address with a number that changes every
      *  CAM_REFRESH_MIN, so browsers fetch it afresh (Shames' server lets them
@@ -150,6 +169,28 @@
     readingText(ms, nowMs) {
       return ms === null ? "No current reading"
         : `Latest reading ${POW.fmtDateTime(ms)} (${POW.ageText((nowMs - ms) / H)})`;
+    },
+    /** When the next message is expected (ms), from the last one's time and
+     *  the station clock's offset in minutes (status.json), or null when it is
+     *  overdue by more than STALE_H (the warning line says so then). */
+    nextMessage(lastIso, clockOffMin, nowMs) {
+      const t0 = POW.ms(lastIso);
+      if (!lastIso || Number.isNaN(t0)) return null;
+      const shift = (STATION_OFFSET_H * 60 + (clockOffMin || 0)) * 60e3;
+      let due = false;
+      for (let k = 1; ; k++) {
+        const t = t0 + k * WAKE_MIN * 60e3;
+        if (t - t0 > STALE_H * H) return null;
+        const hour = new Date(t + shift).getUTCHours();
+        due = due || SEND_HOURS.includes(hour) || k >= SEND_WAKES;   // once due, every later wake retries
+        if (due && t + NEXT_WINDOW_MIN * 60e3 >= nowMs) return t;
+      }
+    },
+    /** "Next message expected about 15:55–16:15 BC time (UTC−7)", with the day if not today. */
+    nextText(ms, nowMs) {
+      const a = ms - NEXT_WINDOW_MIN * 60e3, b = ms + NEXT_WINDOW_MIN * 60e3;
+      const day = POW.fmtDay(a) === POW.fmtDay(nowMs) ? "" : POW.fmtDay(a) + ", ";
+      return `Next message expected about ${day}${POW.fmtClock(a)}–${POW.fmtClock(b)} ${BC_LABEL}`;
     },
     /** Hours between wind arrows, so they stay ARROW_PX apart: 1, 2, 3, 6, 12, 24 or 48. */
     arrowStep(pxPerHour) { return ARROW_STEPS_H.find((s) => s * pxPerHour >= ARROW_PX) || ARROW_STEPS_H[ARROW_STEPS_H.length - 1]; },
@@ -652,7 +693,7 @@
     },
   };
 
-  function chartOptions(def, min, max, days) {
+  function chartOptions(def, min, max, days, band) {
     const muted = css("--text-muted"), grid = css("--grid"), axisLine = css("--axis");
     return {
       animation: false, parsing: false, normalized: true, maintainAspectRatio: false,
@@ -693,7 +734,7 @@
       plugins: {
         legend: { display: false },
         freezing: { on: !!def.freezing },
-        shallow: { on: !!def.shallow },
+        shallow: { on: !!def.shallow && band },
         arrows: { on: !!def.direction },
         dayRow: { on: days <= DAY_ROW_MAX_DAYS },
         tooltip: { enabled: false },
@@ -738,7 +779,8 @@
         borderColor: s.color, backgroundColor: s.color, hidden: state.hidden.has(s.id),
         ...(def.bars ? { type: "bar", barPercentage: 0.85, categoryPercentage: 1, borderWidth: 0 } : {}) }));
       const chart = state.charts[def.id] = new Chart($(def.id), { type: "line", data: { datasets },
-        options: chartOptions(def, from, now, state.days), plugins: [dayRow, crosshair, freezing, shallow, arrows] });
+        options: chartOptions(def, from, now, state.days, POW.shallowBand(series[STATION])),
+        plugins: [dayRow, crosshair, freezing, shallow, arrows] });
       chart.$dirs = dirs;
       chart.$binH = def.bars ? binH : 0;
       // one station's value in the title line: colour key, short name, value (and wind direction)
@@ -878,23 +920,6 @@
       }
     },
 
-    nearby(now) {
-      const ids = Object.keys(state.near.stations || {});
-      $("nearby-body").hidden = !ids.length;
-      $("nearby-empty").hidden = !!ids.length;
-      if (!ids.length) return;
-      const tb = $("nearby-table");
-      tb.replaceChildren();
-      for (const s of state.stations) {
-        const v = s.id === STATION ? state.latest.values.air_temperature : (state.near.stations[s.id].values || {}).air_temperature;
-        const key = el("span", { class: "key line" }); key.style.background = s.color;
-        tb.append(el("tr", {},
-          el("td", {}, key, s.label),
-          el("td", { class: "num" }, v ? POW.fmtTemp(v.value) + (v.quality && v.quality !== "good" ? ` (${v.quality})` : "") : "–",
-             el("div", { class: "small muted", text: v ? POW.ageText(POW.ageHours(v.time_utc, now)) : "" }))));
-      }
-    },
-
     health(now) {
       const st = state.status.stations[STATION];
       const dl = $("health-list");
@@ -970,6 +995,10 @@
     if (state.fetchedMs === null || state.readingMs === undefined) return;
     $("updated").hidden = false;
     $("updated-text").textContent = POW.readingText(state.readingMs, now);
+    const st = state.status.stations[STATION];
+    const next = POW.nextMessage(st.last_message_utc, st.clock_offset_min, now);
+    $("next").hidden = next === null;
+    if (next !== null) $("next").textContent = POW.nextText(next, now);
   }
 
   function start() {
