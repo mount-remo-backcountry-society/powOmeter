@@ -242,6 +242,19 @@
     },
 
     /** The current site of a station: the one with no end date. */
+    /** Hand probes (probes.json) to draw on the snow chart: the site's, in
+     *  the range shown. Snow depth is never compared across sites. */
+    probesIn(probes, site, fromMs, toMs) {
+      return ((probes && probes.probes) || []).filter((p) => p.site_id === site &&
+        POW.ms(p.time_utc) >= fromMs && POW.ms(p.time_utc) <= toMs);
+    },
+    /** A probe's label on the chart: "probe 80 cm" or "3 probes 72–85 cm". */
+    probeText(p) {
+      const n = p.depths_cm.length;
+      return n === 1 ? `probe ${p.median_cm} cm` : p.min_cm === p.max_cm ? `${n} probes ${p.median_cm} cm`
+        : `${n} probes ${p.min_cm}–${p.max_cm} cm`;
+    },
+
     currentSite(sites, station = STATION) {
       const s = (sites.sites || []).find((x) => x.station === station && !x.until_utc);
       return s ? s.id : null;
@@ -374,7 +387,7 @@
   };
 
   const state = { latest: null, status: null, sites: null, recent: [], site: null,
-                  near: { stations: {} }, nearRows: [], webcams: null, stations: [], hidden: new Set(),
+                  near: { stations: {} }, nearRows: [], probes: null, webcams: null, stations: [], hidden: new Set(),
                   charts: {}, days: DEFAULT_DAYS, fetchedMs: null, camLive: [] };
 
   // -- stations: POW-O-METER plus the published nearby stations ------------
@@ -482,7 +495,7 @@
     { id: "chart-depth", variable: "snow_depth", fmt: (v) => `${v} cm`,
       ownFmt: (v) => (v < MIN_DEPTH_CM ? `under ${MIN_DEPTH_CM} cm` : `${v} cm`), axis: (v) => `${v}`,
       widest: (sid) => (sid === STATION ? `under ${MIN_DEPTH_CM} cm` : "888 cm"),
-      transform: POW.displayDepth, y: { min: 0, suggestedMax: 50 }, shallow: true },
+      transform: POW.displayDepth, y: { min: 0, suggestedMax: 50 }, shallow: true, probes: true },
     { id: "chart-temp", variable: "air_temperature", fmt: (v) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "°",
       axis: (v) => `${v}°`, widest: () => "−88.8°", freezing: true },
     { id: "chart-wind", variable: "wind_speed", fmt: (v) => `${Math.round(v)} km/h`, axis: (v) => `${v}`,
@@ -643,6 +656,36 @@
     },
   };
 
+  // snow chart: depth probed by hand near the station (probes.json), a hollow
+  // diamond at the median with a bar from the lowest to the highest probe and
+  // a label, so a phone shows it without touching
+  const probes = {
+    id: "probes",
+    afterDatasetsDraw(chart, _args, opts) {
+      if (!opts.list || !opts.list.length) return;
+      const x = chart.scales.x, y = chart.scales.y, { left, right, top } = chart.chartArea, c = chart.ctx;
+      c.save();
+      c.font = "11px system-ui, sans-serif"; c.textBaseline = "middle";
+      for (const p of opts.list) {
+        const px = x.getPixelForValue(POW.ms(p.time_utc)), py = y.getPixelForValue(p.median_cm), r = 5;
+        if (px < left || px > right) continue;
+        c.strokeStyle = css("--text-primary"); c.lineWidth = 1.5;
+        if (p.min_cm !== p.max_cm) {
+          c.beginPath(); c.moveTo(px, y.getPixelForValue(p.min_cm)); c.lineTo(px, y.getPixelForValue(p.max_cm)); c.stroke();
+        }
+        c.fillStyle = css("--surface-1");
+        c.beginPath(); c.moveTo(px, py - r); c.lineTo(px + r, py); c.lineTo(px, py + r); c.lineTo(px - r, py); c.closePath();
+        c.fill(); c.stroke();
+        const text = POW.probeText(p), w = c.measureText(text).width;
+        const tx = px + r + 4 + w <= right ? px + r + 4 : px - r - 4 - w;   // left of it near the right edge
+        const ty = Math.max(top + 7, y.getPixelForValue(p.max_cm) - 9);
+        c.fillStyle = css("--surface-1"); c.globalAlpha = 0.8; c.fillRect(tx - 2, ty - 7, w + 4, 14); c.globalAlpha = 1;
+        c.fillStyle = css("--text-primary"); c.fillText(text, tx, ty);
+      }
+      c.restore();
+    },
+  };
+
   // Time axis, by range:
   //  - up to 3 days: hours in a top row (every 1, 3, 6 or 12 h, as many as
   //    fit), a short mark every hour (every 3 h when closer than 8 px), and
@@ -695,6 +738,9 @@
 
   function chartOptions(def, min, max, days, band) {
     const muted = css("--text-muted"), grid = css("--grid"), axisLine = css("--axis");
+    const hand = def.probes ? POW.probesIn(state.probes, state.site, min, max) : [];
+    // the scale reaches the highest probe, with room for its label
+    const fit = hand.length ? { suggestedMax: Math.max((def.y || {}).suggestedMax || 0, ...hand.map((p) => p.max_cm + 10)) } : {};
     return {
       animation: false, parsing: false, normalized: true, maintainAspectRatio: false,
       events: [],                                 // the page handles the pointer itself (listenCharts)
@@ -729,12 +775,13 @@
         y: { ticks: { color: def.freezing ? (ctx) => (ctx.tick && ctx.tick.value === 0 ? css("--text-primary") : muted) : muted,
                       font: def.freezing ? (ctx) => (ctx.tick && ctx.tick.value === 0 ? { weight: "bold" } : undefined) : undefined,
                       callback: def.axis, maxTicksLimit: 5 }, grid: { color: grid },
-             border: { display: false }, ...(def.y || {}) },
+             border: { display: false }, ...(def.y || {}), ...fit },
       },
       plugins: {
         legend: { display: false },
         freezing: { on: !!def.freezing },
         shallow: { on: !!def.shallow && band },
+        probes: { list: hand },
         arrows: { on: !!def.direction },
         dayRow: { on: days <= DAY_ROW_MAX_DAYS },
         tooltip: { enabled: false },
@@ -770,7 +817,8 @@
       head.classList.remove("reading");
       const foot = $(def.id + "-foot");
       head.hidden = wrap.hidden = !shown.length;
-      if (foot) foot.hidden = !shown.length;
+      const hand = def.probes ? POW.probesIn(state.probes, state.site, from, now) : [];
+      if (foot) foot.hidden = !shown.length || (def.probes && !hand.length);
       if (note) note.hidden = !!shown.length;
       if (!shown.length) continue;
       if (def.bars) renderPrecipTotal(shown, series, from);
@@ -780,7 +828,7 @@
         ...(def.bars ? { type: "bar", barPercentage: 0.85, categoryPercentage: 1, borderWidth: 0 } : {}) }));
       const chart = state.charts[def.id] = new Chart($(def.id), { type: "line", data: { datasets },
         options: chartOptions(def, from, now, state.days, POW.shallowBand(series[STATION])),
-        plugins: [dayRow, crosshair, freezing, shallow, arrows] });
+        plugins: [dayRow, crosshair, freezing, shallow, probes, arrows] });
       chart.$dirs = dirs;
       chart.$binH = def.bars ? binH : 0;
       // one station's value in the title line: colour key, short name, value (and wind direction)
@@ -975,12 +1023,14 @@
 
   async function load() {
     const opt = (p) => p.catch(() => null);           // optional files: the page works without them
-    const [latest, status, sites, recent, near, nearRows, webcams] = await Promise.all([
+    const [latest, status, sites, recent, near, nearRows, webcams, probeList] = await Promise.all([
       getJSON("v1/latest.json"), getJSON("v1/status.json"), getJSON("v1/sites.json"), getText("v1/recent.csv"),
-      opt(getJSON("v1/nearby_latest.json")), opt(getText("v1/nearby_recent.csv")), opt(getJSON("webcams/index.json"))]);
+      opt(getJSON("v1/nearby_latest.json")), opt(getText("v1/nearby_recent.csv")), opt(getJSON("webcams/index.json")),
+      opt(getJSON("v1/probes.json"))]);
     const firstLoad = !state.status;
     Object.assign(state, { latest, status, sites, recent: POW.parseCSV(recent), site: POW.currentSite(sites),
-                           near: near || { stations: {} }, nearRows: nearRows ? POW.parseCSV(nearRows) : [] });
+                           near: near || { stations: {} }, nearRows: nearRows ? POW.parseCSV(nearRows) : [],
+                           probes: probeList });
     state.fetchedMs = Date.now();
     if (firstLoad || JSON.stringify(webcams) !== JSON.stringify(state.webcams)) {
       state.webcams = webcams;

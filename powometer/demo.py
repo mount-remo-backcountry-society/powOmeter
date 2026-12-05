@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 STATION = "powometer"
-OWN_FILES = ("latest.json", "recent.csv")          # copied as they are
+OWN_FILES = ("latest.json", "recent.csv", "probes.json")   # copied as they are
 DAYS = 30                                          # = recent.csv
 LICENCE = "Made-up numbers for this demo page, not a real station."
 COLUMNS = ["time_utc", "station_id", "site_id", "variable", "statistic", "value", "unit",

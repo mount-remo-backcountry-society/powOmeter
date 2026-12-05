@@ -16,6 +16,8 @@ Scenarios (times are relative to now, so ages look right):
     nearby_fault      Kasiks High temperature fault (flagged suspect, left out of the chart)
     webcam_off        webcams switched off
     webcam_stopped    the chairlift camera has sent no new image for 30 h
+    probes            two hand probes on the snow chart (one of three probes, with a bar); one
+                      from the old site must NOT show
 
 Nothing here is real data. The files go to a temporary folder.
 """
@@ -41,7 +43,7 @@ from powometer.config import load  # noqa: E402
 
 SCENARIOS = ["fresh", "late", "stale", "pipeline_stopped", "storm", "site_a_values", "negative", "alarms",
              "nearby_fault", "webcam_off",
-             "webcam_stopped"]
+             "webcam_stopped", "probes"]
 STEP = timedelta(minutes=67)
 iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -202,6 +204,15 @@ def make(scenario: str, dest: Path, now: datetime | None = None) -> Path:
     nrows, nlatest = nearby(scenario, now)
     write_csv(v1 / "nearby_recent.csv", nrows)
     (v1 / "nearby_latest.json").write_text(json.dumps(nlatest, indent=1), encoding="utf-8")
+    probes = []
+    if scenario == "probes":
+        probe = lambda t, site, cm: {"time_utc": iso(t), "station_id": "powometer", "site_id": site, "who": "XX",
+                                     "where": "area", "depths_cm": cm, "median_cm": sorted(cm)[len(cm) // 2],
+                                     "min_cm": min(cm), "max_cm": max(cm)}
+        probes = [probe(now - timedelta(hours=30), "shames_top_b", [80]),
+                  probe(now - timedelta(hours=54), "shames_top_b", [62, 70, 77]),
+                  probe(now - timedelta(hours=40), "shames_top_a", [150])]
+    (v1 / "probes.json").write_text(json.dumps({"schema_version": "1.1", "probes": probes}, indent=1), encoding="utf-8")
     frames(dest / "webcams", now, scenario != "webcam_off", scenario == "webcam_stopped")
     return dest
 

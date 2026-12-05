@@ -18,6 +18,7 @@ change gets a new `v2/` alongside `v1/`. All changes are listed in
 | `nearby_best.csv`, `nearby_recent.csv` | Nearby stations of other owners (1.1): same columns, published separately from POW-O-METER's own files. Each owner's licence applies (`sites.json`) |
 | `nearby_latest.json` | The most recent value of each variable per nearby station (1.1) |
 | `sites.json` | Stations and sites: coordinates, periods, licence per source |
+| `probes.json` | Snow depth probed by hand near the station (1.1), from `config/field_visits.yaml`. Per visit: `time_utc`, `station_id`, `site_id`, `who` (initials), `where` (`near_sensor`: a few metres from the sensor; `area`: around the station), `depths_cm` (every probe), and their `median_cm`, `min_cm`, `max_cm`. A check of how typical the sensor's spot is, **not** a calibration |
 | `datapackage.json` | Column definitions, units, CF standard names, licence |
 
 ## Columns (all CSV files, in this order)
