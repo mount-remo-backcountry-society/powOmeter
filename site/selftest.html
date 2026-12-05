@@ -48,6 +48,19 @@
   eq("reading line", [P.readingText(T("2026-12-01T19:12:00Z"), T("2026-12-01T22:20:00Z")),
                       P.readingText(null, T("2026-12-01T22:20:00Z"))],
      ["Latest reading Tue 1 Dec, 12:12 (3 h ago)", "No current reading"]);
+  // next message: wakes every 66.5 min; sent at a send hour (station clock UTC-8) or the 5th wake.
+  // Real case: sent 06:26 station time (14:26Z); the wake at 07:32 is not a send hour, 08:39 is.
+  const last = "2026-12-02T14:26:00Z";
+  eq("next message: first wake in a send hour", P.nextMessage(last, 0, T("2026-12-02T15:00:00Z")), T("2026-12-02T16:39:00Z"));
+  eq("next message: 5th wake sends anyway (10:28 -> 16:01 station time)",
+     P.nextMessage("2026-12-01T18:28:00Z", 0, T("2026-12-01T19:00:00Z")), T("2026-12-02T00:00:30Z"));
+  eq("next message: overdue, so the next wake (a retry)", P.nextMessage(last, 0, T("2026-12-02T16:50:00Z")), T("2026-12-02T17:45:30Z"));
+  eq("next message: none once STALE_H has passed", P.nextMessage(last, 0, T("2026-12-03T03:00:00Z")), null);
+  eq("next message: no last message", P.nextMessage(undefined, 0, T("2026-12-02T15:00:00Z")), null);
+  eq("next message text", [P.nextText(T("2026-12-02T16:39:00Z"), T("2026-12-02T15:00:00Z")),
+                           P.nextText(T("2026-12-03T08:05:00Z"), T("2026-12-03T05:00:00Z"))],
+     ["Next message expected about 09:29–09:49 BC time (UTC−7)",
+      "Next message expected about Thu 3 Dec, 00:55–01:15 BC time (UTC−7)"]);
   // the webcam's newest image: same address within 5 minutes, a new one after
   const cam = "https://example.org/cam.png";
   eq("webcam address: same 5 minutes", P.freshUrl(cam, T("2026-12-01T18:01:00Z")), P.freshUrl(cam, T("2026-12-01T18:04:59Z")));
@@ -63,6 +76,9 @@
   eq("negative depth", [P.displayDepth(-4), P.displayDepth(0), P.displayDepth(12.4)], [0, 0, 12]);
   eq("shallow depth", [P.depthText(-4), P.depthText(14.4), P.depthText(14.6), P.depthText(80.2)],
      ["Under 15 cm", "Under 15 cm", "15 cm", "80 cm"]);
+  // the "can't measure under 15 cm" band shows only while the line dips below 15 cm
+  eq("shallow band", [P.shallowBand([{ y: 40 }, { y: 14 }]), P.shallowBand([{ y: 15 }, { y: null }, { y: 90 }]),
+                      P.shallowBand([]), P.shallowBand(undefined)], [true, false, false, false]);
   eq("temperature", [P.fmtTemp(-3.44), P.fmtTemp(2)], ["−3.4 °C", "2.0 °C"]);
 
   // only the current site under "Now"

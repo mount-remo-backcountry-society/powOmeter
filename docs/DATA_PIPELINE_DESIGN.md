@@ -278,7 +278,8 @@ Parquet is added only if a consumer asks for it.
     warning line appears only when the data are late or stale, or
     processing has stopped. Links open in new tabs
   - **"More"**, loaded only when opened: detailed readings with labels;
-    nearby stations' latest temperatures; station health; downloads
+    station health; downloads (the nearby stations' latest temperatures
+    were removed 2026-12-04: MoTI data is for display in the charts only)
   - **times shown in BC time, a fixed UTC−7, labelled as such** (files
     stay UTC). Not `America/Vancouver`: BC's permanent UTC−7 is only in
     tzdata 2026b, so devices with older time-zone data would be 1 h off

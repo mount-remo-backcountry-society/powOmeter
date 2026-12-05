@@ -260,11 +260,20 @@ publishes and the demo keeps its last version.
   fetches them again every 10 minutes, whenever it comes back on screen (a
   phone app from the home screen has no reload button), and on **Refresh**,
   which also reloads the newest webcam images.
+- **"Next message expected about 15:55–16:15 BC time (UTC−7)"** under it
+  is worked out in the browser from the last message's time. The station
+  wakes about every 66.5 minutes (a hardware timer), sends when its clock
+  (UTC−8) is in a send hour (1, 6, 8, 10, 15, 20, 22), or at the 5th wake
+  without sending; a failed send retries at the next wake. About 97 % of
+  messages arrive within the window. **If new firmware changes the send
+  hours, or new hardware the timer**, change `SEND_HOURS` or `WAKE_MIN` in
+  `app.js`. The line disappears when a message is over 12 hours late.
 - **Times on the page** are BC time, a fixed UTC−7 (the constant
   `BC_OFFSET_H` in `app.js`). If BC ever changes its clocks again, change
   that one line. The data files stay in UTC.
 - **Snow depth under 15 cm** shows as "Under 15 cm" on the main view, and
-  the snow chart shades that band: over bare ground the readings scatter
+  the snow chart shades that band (only while its line dips below 15 cm in
+  the time shown): over bare ground the readings scatter
   between about −14 and +7 cm, and thin snow squashes the heather, so
   shallower readings are not a depth yet. "More → Detailed readings" and
   the files keep the real value. The limit is `MIN_DEPTH_CM` in `app.js`;

@@ -20,6 +20,7 @@
   <p class="subtitle">Snow station at the top of Shames Mountain, BC (1,150 m)</p>
   <p id="updated" class="updated small muted" hidden><span id="updated-text"></span> ·
     <button type="button" id="refresh" class="link-button">↻ Refresh</button></p>
+  <p id="next" class="updated small muted" hidden></p>
 
   <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
   <noscript><p class="banner stale">This page needs JavaScript to show the readings. The data files are listed under
@@ -121,22 +122,6 @@
       <p class="small">These are read from the station's memory card at site visits, so they are only as recent as the
         last visit.</p>
       <ul id="sd-values" class="plain small"></ul>
-    </div>
-  </details>
-
-  <details id="nearby" data-section="nearby">
-    <summary>Nearby stations: latest temperatures</summary>
-    <div class="section-body">
-      <p id="nearby-empty" class="muted" hidden>No nearby-station data is published yet.</p>
-      <div id="nearby-body">
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Station</th><th class="num">Temperature</th></tr></thead>
-            <tbody id="nearby-table"></tbody>
-          </table>
-        </div>
-        <p class="small muted">Nearby stations report hourly averages; POW-O-METER reports single readings.</p>
-      </div>
     </div>
   </details>
 
