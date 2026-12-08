@@ -1,0 +1,2 @@
+{"fetched_utc": "2026-12-08T22:10:43Z", "row": {"airTempAvg": -3.4, "measurementDateTime": "2026-12-08T22:00:00Z", "stationId": 56, "windDirAvg": 254, "windDirCompass": "W", "windSpeedAvg": 0}, "station_id": "avcan_56"}
+{"fetched_utc": "2026-12-08T22:10:43Z", "row": {"airTempAvg": 0.6, "measurementDateTime": "2026-12-08T22:00:00Z", "stationId": 57}, "station_id": "avcan_57"}
