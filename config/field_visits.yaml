@@ -121,3 +121,13 @@ visits:
       depths_m: [0.80]
       where: area
     notes: "Visitor probed around the station about 13:00 local; exact spots and number of probes unknown. Station read 61 cm at 19:58 UTC. No echo 21:04-00:24 UTC, cause unknown. A general depth for the area; not used for calibration."
+
+  - date: 2026-12-14
+    who: ML
+    work: [probe]
+    remount: false
+    probe:
+      time: 2026-12-14T17:45:00Z
+      depths_m: [1.85]
+      where: near_sensor
+    notes: "Visitor probed several times around the sensor at 10:45 local and reported 185 cm; the individual probe depths and exact spots were not recorded. More reliable than the 2026-12-02 probe. Not used for calibration."
