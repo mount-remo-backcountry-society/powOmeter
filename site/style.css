@@ -9,6 +9,7 @@
   --text-muted: #6f6d68;
   --grid: #e1e0d9;
   --axis: #c3c2b7;
+  --midnight: #a3a297;     /* the midnight lines in the charts */
   --border: rgba(11, 11, 11, 0.10);
   --link: #1c5cab;
   /* chart series (validated reference palette, light steps) */
@@ -27,7 +28,7 @@
     color-scheme: dark;
     --page: #0d0d0d; --surface-1: #1a1a19; --surface-2: #232322;
     --text-primary: #ffffff; --text-secondary: #c3c2b7; --text-muted: #9a988f;
-    --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10); --link: #86b6ef;
+    --grid: #2c2c2a; --axis: #383835; --midnight: #5c5b56; --border: rgba(255, 255, 255, 0.10); --link: #86b6ef;
     --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
     --warning-wash: #2e2410; --critical-wash: #2f1515;
   }
@@ -36,7 +37,7 @@
   color-scheme: dark;
   --page: #0d0d0d; --surface-1: #1a1a19; --surface-2: #232322;
   --text-primary: #ffffff; --text-secondary: #c3c2b7; --text-muted: #9a988f;
-  --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10); --link: #86b6ef;
+  --grid: #2c2c2a; --axis: #383835; --midnight: #5c5b56; --border: rgba(255, 255, 255, 0.10); --link: #86b6ef;
   --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
   --warning-wash: #2e2410; --critical-wash: #2f1515;
 }
@@ -63,7 +64,8 @@ h3 { font-size: 1rem; margin: 1.2rem 0 .4rem; }
 .linkbar a { text-decoration: none; }
 .linkbar a[aria-current] { color: var(--text-primary); font-weight: 600; }
 .subtitle { margin: .2rem 0 0; color: var(--text-secondary); }
-.updated { margin: .3rem 0 0; }
+/* in the snow depth box: when the next message is due, and Refresh */
+.tile-meta { margin: .1rem 0 0; color: var(--text-secondary); font-size: .85rem; }
 /* a button that looks like a link; padding keeps it easy to tap */
 .link-button { padding: .3rem .2rem; border: 0; background: none; color: var(--link); font-size: inherit; }
 .link-button:disabled { color: var(--text-secondary); cursor: default; }
