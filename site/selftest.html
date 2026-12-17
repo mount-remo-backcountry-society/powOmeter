@@ -45,9 +45,7 @@
   eq("age: minutes", P.ageText(0.5), "30 min ago");
   eq("age: hours", P.ageText(3.4), "3 h ago");
   eq("age: days", P.ageText(72), "3 days ago");
-  eq("reading line", [P.readingText(T("2026-12-01T19:12:00Z"), T("2026-12-01T22:20:00Z")),
-                      P.readingText(null, T("2026-12-01T22:20:00Z"))],
-     ["Latest reading Tue 1 Dec, 12:12 (3 h ago)", "No current reading"]);
+  eq("reading time", P.readingText(T("2026-12-01T19:12:00Z"), T("2026-12-01T22:20:00Z")), "Tue 1 Dec, 12:12 (3 h ago)");
   // next message: wakes every 66.5 min; sent at a send hour (station clock UTC-8) or the 5th wake.
   // Real case: sent 06:26 station time (14:26Z); the wake at 07:32 is not a send hour, 08:39 is.
   const last = "2026-12-02T14:26:00Z";
@@ -59,8 +57,8 @@
   eq("next message: no last message", P.nextMessage(undefined, 0, T("2026-12-02T15:00:00Z")), null);
   eq("next message text", [P.nextText(T("2026-12-02T16:39:00Z"), T("2026-12-02T15:00:00Z")),
                            P.nextText(T("2026-12-03T08:05:00Z"), T("2026-12-03T05:00:00Z"))],
-     ["Next message expected about 09:29–09:49 BC time (UTC−7)",
-      "Next message expected about Thu 3 Dec, 00:55–01:15 BC time (UTC−7)"]);
+     ["Next message about 09:29–09:49",
+      "Next message about Thu 3 Dec, 00:55–01:15"]);
   // the webcam's newest image: same address within 5 minutes, a new one after
   const cam = "https://example.org/cam.png";
   eq("webcam address: same 5 minutes", P.freshUrl(cam, T("2026-12-01T18:01:00Z")), P.freshUrl(cam, T("2026-12-01T18:04:59Z")));
@@ -176,6 +174,13 @@
     { time_utc: "2026-12-05T20:00:00Z", site_id: "b", depths_cm: [72, 80, 85], median_cm: 80, min_cm: 72, max_cm: 85 }] };
   eq("probes in range and site", P.probesIn(probeFile, "b", T("2026-09-01T00:00:00Z"), T("2026-12-03T00:00:00Z"))
      .map((p) => p.time_utc), ["2026-12-02T20:00:00Z"]);
+  // the snow chart's scale: fits the lines and probes, at least 20 cm tall, never below 0
+  eq("depth scale: fits the lines", P.depthLimits(150, 190), [150, 190]);
+  eq("depth scale: a flat day is 20 cm tall", P.depthLimits(180, 184), [172, 192]);
+  eq("depth scale: never below zero", P.depthLimits(0, 6), [0, 20]);
+  eq("depth scale: reaches a probe, with room for its label", P.depthLimits(150, 190, [{ min_cm: 140, max_cm: 200 }]), [140, 210]);
+  eq("depth scale: only probes", P.depthLimits(null, null, [{ min_cm: 180, max_cm: 185 }]), [177.5, 197.5]);
+  eq("depth scale: nothing shown", P.depthLimits(null, null), [0, 20]);
   eq("probes: no file", P.probesIn(null, "b", 0, Infinity), []);
   eq("probe label", probeFile.probes.slice(1).map(P.probeText).concat(
      P.probeText({ depths_cm: [60, 60], median_cm: 60, min_cm: 60, max_cm: 60 })),

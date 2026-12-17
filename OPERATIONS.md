@@ -255,12 +255,13 @@ publishes and the demo keeps its last version.
   same limit as the "no message" alarm. A separate red message, "the data
   processing has stopped", means the publish workflow itself has not run
   for 3 hours.
-- **"Updated 3 min ago · Refresh"** under the title is when this phone or
-  computer last fetched the files, not the age of the readings. The page
-  fetches them again every 10 minutes, whenever it comes back on screen (a
-  phone app from the home screen has no reload button), and on **Refresh**,
-  which also reloads the newest webcam images.
-- **"Next message expected about 15:55–16:15 BC time (UTC−7)"** under it
+- **In the snow depth box**, under the value: the reading's time and age
+  ("Tue 16 Dec, 14:05 (2 h ago)"). Temperature and humidity show their own
+  time only when it differs (for example when falling snow blocks the snow
+  sensor). The page fetches the files again every 10 minutes, whenever it
+  comes back on screen (a phone app from the home screen has no reload
+  button), and on **Refresh**, which also reloads the newest webcam images.
+- **"Next message about 15:55–16:15"** (BC time), next to Refresh,
   is worked out in the browser from the last message's time. The station
   wakes about every 66.5 minutes (a hardware timer), sends when its clock
   (UTC−8) is in a send hour (1, 6, 8, 10, 15, 20, 22), or at the 5th wake

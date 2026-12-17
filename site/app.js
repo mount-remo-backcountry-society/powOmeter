@@ -35,10 +35,12 @@
   const GAP_H = 6;                         // break a chart line across a longer gap
   const HOVER_H = 2;                       // hover: a station's reading within this of the pointer
   const HOVER_KEEP_S = 3;                  // after the finger lifts, the values stay this long
+  const DEPTH_SPAN_CM = 20;                // the snow chart's scale is at least this tall (it fits the lines,
+                                           // not from zero), so a flat day doesn't magnify sensor noise
   const CHANGE_HOURS = [24, 48, 72];       // depth change under the snow depth (avalanche standard)
   const CHANGE_TOL_H = 3;                  // its start: the reading nearest that time, within this
                                            // (the radio sends about every 3.4 h)
-  // When the next satellite message is due (shown under the title). The station
+  // When the next satellite message is due (shown in the snow depth box). The station
   // wakes on a hardware timer, about every WAKE_MIN minutes (measured on 469
   // messages, Sep-Dec 2026), and sends when its clock (fixed UTC-8) is in one
   // of SEND_HOURS (firmware transmissionHours), or at the 5th wake without
@@ -164,11 +166,9 @@
       if (!latestIso || POW.ageHours(latestIso, nowMs) <= CAM_OFF_H) return null;
       return `No new image since ${POW.fmtDateTime(POW.ms(latestIso))} BC: the camera may be off.`;
     },
-    /** The one line under the title saying how old the readings are:
-     *  "Latest reading Thu 19 Nov, 11:12 (3 h ago)" */
+    /** A reading's time and age, under its value: "Thu 19 Nov, 11:12 (3 h ago)" */
     readingText(ms, nowMs) {
-      return ms === null ? "No current reading"
-        : `Latest reading ${POW.fmtDateTime(ms)} (${POW.ageText((nowMs - ms) / H)})`;
+      return `${POW.fmtDateTime(ms)} (${POW.ageText((nowMs - ms) / H)})`;
     },
     /** When the next message is expected (ms), from the last one's time and
      *  the station clock's offset in minutes (status.json), or null when it is
@@ -186,11 +186,11 @@
         if (due && t + NEXT_WINDOW_MIN * 60e3 >= nowMs) return t;
       }
     },
-    /** "Next message expected about 15:55–16:15 BC time (UTC−7)", with the day if not today. */
+    /** "Next message about 15:55–16:15" (BC time), with the day if not today. */
     nextText(ms, nowMs) {
       const a = ms - NEXT_WINDOW_MIN * 60e3, b = ms + NEXT_WINDOW_MIN * 60e3;
       const day = POW.fmtDay(a) === POW.fmtDay(nowMs) ? "" : POW.fmtDay(a) + ", ";
-      return `Next message expected about ${day}${POW.fmtClock(a)}–${POW.fmtClock(b)} ${BC_LABEL}`;
+      return `Next message about ${day}${POW.fmtClock(a)}–${POW.fmtClock(b)}`;
     },
     /** Hours between wind arrows, so they stay ARROW_PX apart: 1, 2, 3, 6, 12, 24 or 48. */
     arrowStep(pxPerHour) { return ARROW_STEPS_H.find((s) => s * pxPerHour >= ARROW_PX) || ARROW_STEPS_H[ARROW_STEPS_H.length - 1]; },
@@ -247,6 +247,20 @@
     probesIn(probes, site, fromMs, toMs) {
       return ((probes && probes.probes) || []).filter((p) => p.site_id === site &&
         POW.ms(p.time_utc) >= fromMs && POW.ms(p.time_utc) <= toMs);
+    },
+    /** The snow chart's scale [min, max] (cm) from the lowest and highest
+     *  value shown (null when none) and the hand probes shown: it fits them,
+     *  with room above a probe for its label, is at least DEPTH_SPAN_CM tall
+     *  and never goes below zero. Chart.js then rounds it to whole ticks. */
+    depthLimits(lo, hi, probes = []) {
+      for (const p of probes) {
+        lo = lo === null ? p.min_cm : Math.min(lo, p.min_cm);
+        hi = hi === null ? p.max_cm + 10 : Math.max(hi, p.max_cm + 10);
+      }
+      if (lo === null || hi === null) return [0, DEPTH_SPAN_CM];
+      if (hi - lo < DEPTH_SPAN_CM) { const mid = (lo + hi) / 2; lo = mid - DEPTH_SPAN_CM / 2; hi = mid + DEPTH_SPAN_CM / 2; }
+      if (lo < 0) { hi -= lo; lo = 0; }
+      return [lo, hi];
     },
     /** A probe's label on the chart: "probe 80 cm" or "3 probes 72–85 cm". */
     probeText(p) {
@@ -430,29 +444,31 @@
     }
   }
 
-  // -- Now tiles: just the value; the time is in the line under the title,
-  //    unless this tile's reading is older than the latest one --
-  function tile(id, label, v, fmt, latestMs) {
-    const t = $(id);
+  // -- Now tiles: the value and its time. The snow depth always shows its
+  //    time; temperature and humidity only when theirs is a different one
+  //    (as when falling snow blocks the snow sensor) --
+  function tile(box, into, label, v, fmt, showTime, now) {
+    const t = $(into);
     t.replaceChildren();
-    t.className = "tile" + (v ? " " + v.state : "");
+    $(box).className = "tile" + (v ? " " + v.state : "");
     t.append(el("div", { class: "tile-label", text: label }));
     if (!v) {
       t.append(el("div", { class: "tile-value", text: "–" }), el("div", { class: "tile-age", text: "no current reading" }));
       return;
     }
     t.append(el("div", { class: "tile-value", text: fmt(v.value) }));
-    if (v.ms < latestMs) {
-      t.append(el("div", { class: "tile-age", text: `${POW.fmtDateTime(v.ms)} (${POW.ageText(v.age)})` +
+    if (showTime) {
+      t.append(el("div", { class: "tile-age", text: POW.readingText(v.ms, now) +
         (v.state === "stale" ? " · not current" : v.state === "late" ? " · older than usual" : "") }));
     }
   }
   // under the snow depth: its change over 24, 48 and 72 h (not with old data, nor before there is snow)
   function depthChanges(v) {
+    $("now-depth-change").replaceChildren();
     if (!v || v.state === "stale") return;
     const ch = CHANGE_HOURS.map((h) => [h, POW.depthChange(state.recent, state.site, h)]);
     if (ch.every(([, cm]) => cm === null)) return;
-    $("now-depth").append(el("div", { class: "tile-change" },
+    $("now-depth-change").append(el("div", { class: "tile-change" },
       el("div", { class: "tile-label", text: "Depth change" }),
       el("div", { class: "changes" }, ...ch.map(([h, cm]) => el("div", {},
         el("div", { class: "tile-age", text: `${h} h` }), el("div", { class: "change-value", text: POW.changeText(cm) }))))));
@@ -463,10 +479,11 @@
     const rh = POW.nowValue(state.latest, "relative_humidity", state.site, now);
     const times = [depth, temp, rh].filter(Boolean).map((v) => v.ms);
     state.readingMs = times.length ? Math.max(...times) : null;
-    tile("now-depth", "Snow depth", depth, POW.depthText, state.readingMs);
+    tile("now-depth", "now-depth-value", "Snow depth", depth, POW.depthText, true, now);
     depthChanges(depth);
-    tile("now-temp", "Air temperature", temp, POW.fmtTemp, state.readingMs);
-    tile("now-rh", "Humidity", rh, (v) => `${Math.round(v)}%`, state.readingMs);
+    const own = (v) => !!v && (!depth || v.ms !== depth.ms);
+    tile("now-temp", "now-temp", "Air temperature", temp, POW.fmtTemp, own(temp), now);
+    tile("now-rh", "now-rh", "Humidity", rh, (v) => `${Math.round(v)}%`, own(rh), now);
   }
 
   // -- station tick-boxes (one row above the charts, for all charts) --
@@ -495,7 +512,7 @@
     { id: "chart-depth", variable: "snow_depth", fmt: (v) => `${v} cm`,
       ownFmt: (v) => (v < MIN_DEPTH_CM ? `under ${MIN_DEPTH_CM} cm` : `${v} cm`), axis: (v) => `${v}`,
       widest: (sid) => (sid === STATION ? `under ${MIN_DEPTH_CM} cm` : "888 cm"),
-      transform: POW.displayDepth, y: { min: 0, suggestedMax: 50 }, shallow: true, probes: true },
+      transform: POW.displayDepth, fitDepth: true, shallow: true, probes: true },
     { id: "chart-temp", variable: "air_temperature", fmt: (v) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "°",
       axis: (v) => `${v}°`, widest: () => "−88.8°", freezing: true },
     { id: "chart-wind", variable: "wind_speed", fmt: (v) => `${Math.round(v)} km/h`, axis: (v) => `${v}`,
@@ -642,7 +659,7 @@
   const shallow = {
     id: "shallow",
     beforeDatasetsDraw(chart, _args, opts) {
-      if (!opts.on) return;
+      if (!opts.on || chart.scales.y.min >= MIN_DEPTH_CM) return;   // the scale starts above the band
       const y = chart.scales.y, { left, right } = chart.chartArea;
       const top = y.getPixelForValue(MIN_DEPTH_CM), bottom = y.getPixelForValue(Math.max(0, y.min)), c = chart.ctx;
       c.save();
@@ -693,7 +710,7 @@
   //  - 7 days: only the date row;
   //  - 30 days: a date ("20 Sep") at every 7th midnight or so (as many as
   //    fit, about 70 px each, the newest kept).
-  // Midnights get a stronger grid line up to 7 days.
+  // Midnights get a thicker, darker grid line up to 7 days.
   const HOURS_MAX_DAYS = 3, DAY_ROW_MAX_DAYS = 7;
   function labelled(chart, i, n) {
     const step = Math.ceil(70 / (chart.width / Math.max(1, n)));
@@ -736,11 +753,19 @@
     },
   };
 
+  // hand probes on the snow chart: only while POW-O-METER's line is shown (they are taken around it)
+  function handProbes(def, from, to) {
+    return def.probes && !state.hidden.has(STATION) ? POW.probesIn(state.probes, state.site, from, to) : [];
+  }
+
   function chartOptions(def, min, max, days, band) {
-    const muted = css("--text-muted"), grid = css("--grid"), axisLine = css("--axis");
-    const hand = def.probes ? POW.probesIn(state.probes, state.site, min, max) : [];
-    // the scale reaches the highest probe, with room for its label
-    const fit = hand.length ? { suggestedMax: Math.max((def.y || {}).suggestedMax || 0, ...hand.map((p) => p.max_cm + 10)) } : {};
+    const muted = css("--text-muted"), grid = css("--grid"), axisLine = css("--axis"), midnight = css("--midnight");
+    const hand = handProbes(def, min, max);
+    // snow depth: the scale fits the lines shown and the probes (POW.depthLimits), not from zero
+    const fit = def.fitDepth ? { afterDataLimits: (s) => {
+      const vis = s.chart.getSortedVisibleDatasetMetas().length > 0;
+      [s.min, s.max] = POW.depthLimits(vis ? s.min : null, vis ? s.max : null, hand);
+    } } : {};
     return {
       animation: false, parsing: false, normalized: true, maintainAspectRatio: false,
       events: [],                                 // the page handles the pointer itself (listenCharts)
@@ -763,9 +788,10 @@
              grid: { color: (ctx) => {
                        if (!ctx.tick) return grid;
                        const v = ctx.tick.value;
-                       if (days <= DAY_ROW_MAX_DAYS) return isMidnight(v) ? axisLine : days <= HOURS_MAX_DAYS && hourLabelled(ctx.chart, v, days) ? grid : "transparent";
+                       if (days <= DAY_ROW_MAX_DAYS) return isMidnight(v) ? midnight : days <= HOURS_MAX_DAYS && hourLabelled(ctx.chart, v, days) ? grid : "transparent";
                        return labelled(ctx.chart, ctx.index, ctx.chart.scales.x.ticks.length) ? grid : "transparent";
                      },
+                     lineWidth: (ctx) => (ctx.tick && days <= DAY_ROW_MAX_DAYS && isMidnight(ctx.tick.value) ? 2 : 1),
                      // short marks between the hours up to 3 days (every midnight beyond)
                      tickColor: (ctx) => (!ctx.tick || isMidnight(ctx.tick.value) ||
                        (days <= HOURS_MAX_DAYS && hourMarked(ctx.chart, ctx.tick.value, days)) ? axisLine : "transparent"),
@@ -817,7 +843,7 @@
       head.classList.remove("reading");
       const foot = $(def.id + "-foot");
       head.hidden = wrap.hidden = !shown.length;
-      const hand = def.probes ? POW.probesIn(state.probes, state.site, from, now) : [];
+      const hand = handProbes(def, from, now);
       if (foot) foot.hidden = !shown.length || (def.probes && !hand.length);
       if (note) note.hidden = !!shown.length;
       if (!shown.length) continue;
@@ -827,7 +853,7 @@
         borderColor: s.color, backgroundColor: s.color, hidden: state.hidden.has(s.id),
         ...(def.bars ? { type: "bar", barPercentage: 0.85, categoryPercentage: 1, borderWidth: 0 } : {}) }));
       const chart = state.charts[def.id] = new Chart($(def.id), { type: "line", data: { datasets },
-        options: chartOptions(def, from, now, state.days, POW.shallowBand(series[STATION])),
+        options: chartOptions(def, from, now, state.days, !state.hidden.has(STATION) && POW.shallowBand(series[STATION])),
         plugins: [dayRow, crosshair, freezing, shallow, probes, arrows] });
       chart.$dirs = dirs;
       chart.$binH = def.bars ? binH : 0;
@@ -1040,15 +1066,14 @@
     }
   }
 
-  // -- "Latest reading Thu 19 Nov, 11:12 (3 h ago) · Refresh" under the title --
+  // -- "Next message about 09:29–09:49 · ↻ Refresh" in the snow depth box
+  //    (no time once the message is overdue: the warning line says so) --
   function renderUpdated(now) {
     if (state.fetchedMs === null || state.readingMs === undefined) return;
     $("updated").hidden = false;
-    $("updated-text").textContent = POW.readingText(state.readingMs, now);
     const st = state.status.stations[STATION];
     const next = POW.nextMessage(st.last_message_utc, st.clock_offset_min, now);
-    $("next").hidden = next === null;
-    if (next !== null) $("next").textContent = POW.nextText(next, now);
+    $("next").textContent = next === null ? "" : POW.nextText(next, now) + " ·";
   }
 
   function start() {

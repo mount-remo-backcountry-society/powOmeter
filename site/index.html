@@ -18,9 +18,6 @@
 <main id="app">
   <h1>POW-O-METER</h1>
   <p class="subtitle">Snow station at the top of Shames Mountain, BC (1,150 m)</p>
-  <p id="updated" class="updated small muted" hidden><span id="updated-text"></span> ·
-    <button type="button" id="refresh" class="link-button">↻ Refresh</button></p>
-  <p id="next" class="updated small muted" hidden></p>
 
   <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
   <noscript><p class="banner stale">This page needs JavaScript to show the readings. The data files are listed under
@@ -28,7 +25,13 @@
 
   <section aria-label="Now">
     <div class="tiles">
-      <div id="now-depth" class="tile"></div>
+      <!-- the snow depth, its time, when the next message is due, and its change over 24, 48 and 72 h -->
+      <div id="now-depth" class="tile">
+        <div id="now-depth-value"></div>
+        <p id="updated" class="tile-meta" hidden><span id="next"></span>
+          <button type="button" id="refresh" class="link-button">↻ Refresh</button></p>
+        <div id="now-depth-change"></div>
+      </div>
       <div id="now-temp" class="tile"></div>
       <div id="now-rh" class="tile"></div>
     </div>
@@ -46,8 +49,7 @@
     <p id="chart-depth-head" class="chart-title">Snow depth (cm)</p>
     <div class="chart tall"><canvas id="chart-depth" role="img"
       aria-label="Snow depth chart; the values are in the table below and in the downloads"></canvas></div>
-    <p id="chart-depth-foot" class="chart-foot small muted" hidden>◇ Snow depth probed by hand near the station.
-      The station measures one spot; the snow around it can be deeper or shallower.</p>
+    <p id="chart-depth-foot" class="chart-foot small muted" hidden>◇ Snow depth probed by hand near the station.</p>
     <p id="chart-depth-none" class="small muted" hidden>No snow-depth readings in this time.</p>
 
     <p id="chart-temp-head" class="chart-title">Air temperature (°C)</p>
@@ -58,15 +60,14 @@
     <div class="chart"><canvas id="chart-wind" role="img"
       aria-label="Wind speed and direction at the nearby stations chart"></canvas></div>
     <p id="chart-wind-foot" class="chart-foot small muted" hidden>Arrows point the way the wind blows: ↓ is a north
-      wind. No arrow when it is calm.</p>
+      wind.</p>
     <p id="chart-wind-none" class="small muted" hidden>No wind data yet.</p>
 
     <p id="chart-precip-head" class="chart-title">Precipitation (mm of water), nearby stations</p>
     <div class="chart"><canvas id="chart-precip" role="img"
       aria-label="Precipitation at the nearby stations chart"></canvas></div>
     <p id="chart-precip-foot" class="chart-foot small muted" hidden><span id="chart-precip-total"></span>
-      Rain and melted snow together. Hourly bars; over 7 days, 6-hour totals; over 30 days, daily totals. A gauge in
-      the valley can get rain while it snows higher up.</p>
+      Rain and melted snow together.</p>
     <p id="chart-precip-none" class="small muted" hidden>No precipitation data yet.</p>
 
     <p id="chart-rh-head" class="chart-title">Relative humidity (%)</p>
@@ -74,6 +75,20 @@
     <p id="chart-rh-none" class="small muted" hidden>No humidity readings in this time.</p>
 
     <ul id="nearby-credit" class="plain small muted" hidden></ul>
+
+    <details class="about">
+      <summary>About these charts</summary>
+      <div class="section-body small">
+        <p><strong>Snow depth</strong>: the scale fits the lines shown and does not start at zero, so check the numbers
+          on the left: a small change can look steep. The station measures one spot; the snow around it can be deeper
+          or shallower. ◇ marks snow depth probed by hand near the station.</p>
+        <p><strong>Wind</strong>: no arrow when it is calm.</p>
+        <p><strong>Precipitation</strong>: hourly bars; over 7 days, 6-hour totals; over 30 days, daily totals. A gauge
+          in the valley can get rain while it snows higher up.</p>
+        <p>Tick or untick a station to show or hide it in all the charts; the scales fit what is shown. This browser
+          remembers your choice.</p>
+      </div>
+    </details>
   </section>
 
   <section>
