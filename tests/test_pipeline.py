@@ -2,6 +2,7 @@
 full build. Most tests use small synthetic tables so each rule is checked in
 isolation; the last ones run the real build."""
 import csv
+import dataclasses
 import hashlib
 import math
 from datetime import datetime, timedelta, timezone
@@ -436,3 +437,41 @@ def test_times_match_sheet_since_the_move():
 
 def test_no_negative_zero_in_output():
     assert [build._num(x) for x in (-0.0, 0.0, -3.0, 2.5, float("nan"))] == ["0", "0", "-3", "2.5", ""]
+
+
+def test_health_csv(built):
+    """1.2: health.csv, one battery_level and one clock_offset per decodable
+    message, standard columns, listed in datapackage.json; nothing of the
+    other files changes."""
+    import json
+    lines = open(built / "health.csv", encoding="utf-8").read().splitlines()
+    assert lines[0] == ",".join(build.COLUMNS)
+    rows = list(csv.DictReader(lines))
+    by_var = {}
+    for r in rows:
+        by_var.setdefault(r["variable"], []).append(r)
+    assert set(by_var) == {"battery_level", "clock_offset"}
+    assert len(by_var["battery_level"]) == len(by_var["clock_offset"]) > 2000
+    assert {r["unit"] for r in by_var["battery_level"]} == {"1"}
+    assert {int(r["value"]) for r in by_var["battery_level"]} <= set(range(10))
+    assert all(r["source"] == "radio" and r["station_id"] == "powometer" for r in rows)
+    # v1.3 (from 2026-09-26): the clock is set at every transmission, so the
+    # offset is send delay only, a few minutes
+    v13 = [int(r["value"]) for r in by_var["clock_offset"] if r["time_utc"] >= "2026-09-27" and r["value"]]
+    assert len(v13) > 500 and max(abs(x) for x in v13) <= 30
+    dp = json.load(open(built / "datapackage.json", encoding="utf-8"))
+    assert dp["version"] == "1.2" and "health" in {r["name"] for r in dp["resources"]}
+    assert {"battery_level", "clock_offset"} <= set(dp["variables"])
+
+
+def test_health_rows_from_messages():
+    """A message's battery level and clock offset at its transmit time; an
+    undecodable message gives nothing."""
+    from powometer import radio
+    cfg = load()
+    msgs = [m for m in radio.load_all() if m.transmit_utc >= datetime(2026, 12, 20, tzinfo=timezone.utc)][:3]
+    df = build.health(cfg, msgs)
+    assert len(df) == 2 * len(msgs)
+    assert sorted(set(df.time_utc)) == sorted({m.transmit_utc for m in msgs})
+    bad = dataclasses.replace(msgs[0], payload_text="garbage")
+    assert build.health(cfg, [bad]).empty

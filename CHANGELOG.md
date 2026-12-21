@@ -3,6 +3,14 @@
 Consumers (Avalanche Canada, powWX, anyone else) can watch this file for
 changes to the published format. See `SCHEMA.md`.
 
+## v1.2: 2026-12 (not yet published)
+
+Additions only; nothing of v1.1 changes.
+- `health.csv`: station health per satellite message, same columns as the
+  other CSV files. New variables `battery_level` (the radio's 0.1 V steps,
+  unit `1`) and `clock_offset` (minutes); qualifier `clock_unreadable`.
+  Shown as two charts in the station page's "Station health" section.
+
 ## v1.1: not yet published (phase 3)
 
 Additions only; nothing of v1.0 changes.

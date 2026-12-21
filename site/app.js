@@ -33,6 +33,8 @@
                                            // scatter -14 to +7 cm, and thin snow squashes the heather
   const TABLE_HOURS = 24;
   const GAP_H = 6;                         // break a chart line across a longer gap
+  const HEALTH_DAYS = 30;                  // Station health charts
+  const BATTERY_ALARM_V = 3.5;             // config/monitoring.yaml battery_volts_below (the alarm Issue)
   const HOVER_H = 2;                       // hover: a station's reading within this of the pointer
   const HOVER_KEEP_S = 3;                  // after the finger lifts, the values stay this long
   const DEPTH_SPAN_CM = 20;                // the snow chart's scale is at least this tall (it fits the lines,
@@ -321,6 +323,19 @@
         s.push({ x, y });
       }
       return out;
+    },
+
+    /** health.csv battery levels from `fromMs` on, as the voltage range each
+     *  level stands for: {low, high}, each [{x, y}] (V), drawn as a band.
+     *  Level 0 = below 3.4 V (drawn 3.3-3.4), 1 = 3.4-3.5 V ... 9 = 4.2 V or
+     *  more (drawn 4.2-4.3). Gaps as in series(). */
+    batteryBand(rows, fromMs) {
+      const levels = POW.series(rows, "battery_level", fromMs)[STATION] || [];
+      const v = (y) => Math.round(y * 10) / 10;
+      return {
+        low: levels.map((p) => ({ x: p.x, y: p.y === null ? null : v(p.y === 0 ? 3.3 : 3.3 + 0.1 * p.y) })),
+        high: levels.map((p) => ({ x: p.x, y: p.y === null ? null : v(p.y >= 9 ? 4.3 : 3.4 + 0.1 * p.y) })),
+      };
     },
 
     /** Change in POW-O-METER's snow depth (cm) over `hours` up to its newest
@@ -963,6 +978,64 @@
       note ? el("p", { class: "small muted cam-note", text: note }) : null, el("figure", {}, img, cap), controls);
   }
 
+  // -- Station health charts: battery and clock over HEALTH_DAYS, from
+  //    health.csv (fetched when the section opens, once per data refresh) --
+  async function healthCharts(now) {
+    if (state.healthMs !== state.fetchedMs) {
+      state.health = POW.parseCSV(await getText("v1/health.csv"));
+      state.healthMs = state.fetchedMs;
+    }
+    const from = now - HEALTH_DAYS * 24 * H;
+    const muted = css("--text-muted"), grid = css("--grid"), axisLine = css("--axis");
+    const color = css("--series-1"), sdColor = css("--series-2"), warn = css("--warning");
+    const options = (y, axis) => ({
+      animation: false, parsing: false, normalized: true, maintainAspectRatio: false, events: [],
+      scales: {
+        x: { type: "linear", min: from, max: now,
+             afterBuildTicks: (ax) => { ax.ticks = POW.ticks(from, now, 24).map((value) => ({ value })); },
+             ticks: { color: muted, maxRotation: 0, autoSkip: false,
+                      callback(v, i, ticks) {
+                        if (!labelled(this.chart, i, ticks.length)) return "";
+                        const b = POW.bc(v);
+                        return `${b.day} ${b.mon}`;
+                      } },
+             grid: { color: (ctx) => (ctx.tick && labelled(ctx.chart, ctx.index, ctx.chart.scales.x.ticks.length) ? grid : "transparent") },
+             border: { color: axisLine } },
+        y: { ticks: { color: muted, callback: axis, maxTicksLimit: 5 }, grid: { color: grid }, border: { display: false }, ...y },
+      },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      elements: { point: { radius: 0 }, line: { borderWidth: 2, tension: 0 } },
+      spanGaps: false,
+    });
+    const draw = (id, datasets, opts) => {
+      if (state.charts[id]) { state.charts[id].destroy(); delete state.charts[id]; }
+      const has = datasets.some((d) => !d.reference && d.data.some((p) => p.y !== null));
+      $(id).parentElement.hidden = !has;
+      $(id + "-none").hidden = has;
+      if (has) state.charts[id] = new Chart($(id), { type: "line", data: { datasets }, options: opts });
+    };
+
+    // battery: the band of each message's level, the SD card's exact voltage, the alarm level
+    const band = POW.batteryBand(state.health, from);
+    const sd = (POW.series(state.recent, "battery_voltage", from)[STATION] || []);
+    const fill = color + "66";                  // the band, see-through
+    draw("chart-battery", [
+      { data: band.low, stepped: "after", borderWidth: 0, borderColor: fill, backgroundColor: fill },
+      { data: band.high, stepped: "after", borderWidth: 0, borderColor: fill, backgroundColor: fill, fill: "-1" },
+      { data: sd, borderColor: sdColor, borderWidth: 1.5 },
+      { reference: true, data: [{ x: from, y: BATTERY_ALARM_V }, { x: now, y: BATTERY_ALARM_V }],
+        borderColor: warn, borderWidth: 1.5, borderDash: [5, 4] },
+    ], options({ suggestedMin: 3.3, suggestedMax: 4.0 }, (v) => `${v.toFixed(1)}`));
+
+    // clock: one dot per message
+    const clock = POW.series(state.health, "clock_offset", from)[STATION] || [];
+    draw("chart-clock", [
+      { data: clock.filter((p) => p.y !== null), showLine: false, pointRadius: 2, borderColor: color, backgroundColor: color },
+      { reference: true, data: [{ x: from, y: 0 }, { x: now, y: 0 }], borderColor: axisLine, borderWidth: 1 },
+    ], options({ suggestedMin: -10, suggestedMax: 10, ticks: { color: muted, maxTicksLimit: 5, stepSize: 5,
+                                                                callback: (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}` } }));
+  }
+
   // ---- "More" sections, filled when opened ----------------------------------
   const sections = {
     details(now) {
@@ -1009,6 +1082,7 @@
       const alarms = state.status.alarms || [];
       add("Alarms", alarms.length ? el("ul", {}, ...alarms.map((a) => el("li", { text: a.message }))) : "none");
       dl.append(el("dt", { text: "" }), el("dd", {}, link(`${REPO}/issues`, "Open alarm Issues on GitHub")));
+      return healthCharts(now);
     },
   };
 

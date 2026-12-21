@@ -21,7 +21,7 @@ from . import OUT, ROOT, hourly, monitor, nearby, pipeline, radio, timing
 from .config import as_utc, load, site_at, validate
 from .decoders.powometer_payload import parse_payload
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
 RECENT_DAYS = 30                  # recent.csv: the days before the newest reading
 COLUMNS = ["time_utc", "station_id", "site_id", "variable", "statistic", "value", "unit",
            "source", "level", "approval", "quality", "qualifiers"]
@@ -81,6 +81,33 @@ def recent(best: pd.DataFrame, days: int = RECENT_DAYS) -> pd.DataFrame:
     if best.empty:
         return best
     return best[best.time_utc > best.time_utc.max() - pd.Timedelta(days=days)]
+
+
+def health(cfg, messages) -> pd.DataFrame:
+    """health.csv (1.2): per decodable satellite message, at its transmit
+    time, the battery level it reports (0-9, monitor.battery_upper_v) and
+    the station clock's offset in whole minutes (timing.clock_offset_minutes:
+    the first reading's time stamp against the time expected from the
+    transmit time, so it includes how long the message waited to be sent)."""
+    rows = []
+    for m in messages:
+        if m.transmit_utc < DEPLOYED:
+            continue
+        p = parse_payload(m.payload_text)
+        if p is None:
+            continue
+        site = site_at(cfg, "powometer", m.transmit_utc)
+        if site is None:
+            continue
+        base = dict(time_utc=m.transmit_utc, station_id="powometer", site_id=site, statistic="point",
+                    source="radio", level="qc", approval="working", quality="good", qualifiers="")
+        rows.append({**base, "variable": "battery_level", "value": p.battery_bucket, "unit": "1"})
+        off = timing.clock_offset_minutes(p, m.transmit_utc)
+        rows.append({**base, "variable": "clock_offset", "value": off, "unit": "min",
+                     **({"quality": "missing", "qualifiers": "clock_unreadable"} if off is None else {})})
+    df = pd.DataFrame(rows, columns=COLUMNS)
+    df["time_utc"] = pd.to_datetime(df["time_utc"], utc=True)
+    return df.drop_duplicates(["time_utc", "variable"])
 
 
 def _status(cfg, obs: pd.DataFrame, best: pd.DataFrame, messages, unmatched, alarms, sd_report,
@@ -186,6 +213,8 @@ def _datapackage() -> dict:
         "wind_speed": {"cf_standard_name": "wind_speed", "unit": "km/h"},
         "wind_from_direction": {"cf_standard_name": "wind_from_direction", "unit": "degree"},
         "precipitation_amount": {"cf_standard_name": "precipitation_amount", "unit": "mm"},
+        "battery_level": {"cf_standard_name": None, "unit": "1"},
+        "clock_offset": {"cf_standard_name": None, "unit": "min"},
     }
     res = lambda name, desc: {"name": name.split(".")[0], "path": name, "format": "csv",
                               "description": desc, "schema": {"fields": fields}}
@@ -201,6 +230,7 @@ def _datapackage() -> dict:
             res("nearby_best.csv", "Nearby stations of other owners (their licences, see sites.json); "
                                    "poor and missing values excluded"),
             res("nearby_recent.csv", f"The rows of nearby_best.csv from the {RECENT_DAYS} days before its newest reading"),
+            res("health.csv", "Station health per satellite message: battery_level and clock_offset (1.2)"),
         ],
         "variables": variables,
     }
@@ -243,6 +273,7 @@ def build(out_dir: Path = OUT) -> int:
     _write_csv(recent(best), v1 / "recent.csv", COLUMNS)
     _write_csv(near_best, v1 / "nearby_best.csv", COLUMNS)
     _write_csv(recent(near_best), v1 / "nearby_recent.csv", COLUMNS)
+    _write_csv(health(cfg, messages), v1 / "health.csv", COLUMNS)
 
     latest = {}
     for v, s in BEST:
