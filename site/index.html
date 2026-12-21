@@ -142,7 +142,25 @@
 
   <details id="health" data-section="health">
     <summary>Station health</summary>
-    <div class="section-body"><dl id="health-list"></dl></div>
+    <div class="section-body">
+      <dl id="health-list"></dl>
+      <h3>Battery, last 30 days (V)</h3>
+      <div class="chart"><canvas id="chart-battery" role="img"
+        aria-label="Battery voltage over the last 30 days"></canvas></div>
+      <p id="chart-battery-none" class="small muted" hidden>No battery readings in the last 30 days.</p>
+      <p class="small muted">Shaded: the range each satellite message reports (it gives the battery in 0.1 V steps).
+        Line: the exact voltage from the SD card, read at site visits, so it ends at the last visit. Dashed: the
+        low-battery alarm (3.5 V). The voltage rises while the solar panel charges in sunshine, so compare the lows
+        (at night) from day to day: a slow fall over days matters more than a single low step.</p>
+      <h3>Station clock, last 30 days (minutes off)</h3>
+      <div class="chart"><canvas id="chart-clock" role="img"
+        aria-label="How many minutes the station clock was off, per satellite message, over the last 30 days"></canvas></div>
+      <p id="chart-clock-none" class="small muted" hidden>No satellite messages in the last 30 days.</p>
+      <p class="small muted">One dot per satellite message. The station sets its clock from the satellite at every
+        message, so the clock itself is right to a few seconds; what shows here is mostly how long the message waited
+        before it was sent (a few minutes is normal). A clock that has gone wrong shows as dots far from zero
+        (hours or days).</p>
+    </div>
   </details>
 
   <details id="downloads">

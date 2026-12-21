@@ -186,6 +186,18 @@
      P.probeText({ depths_cm: [60, 60], median_cm: 60, min_cm: 60, max_cm: 60 })),
      ["probe 80 cm", "3 probes 72–85 cm", "2 probes 60 cm"]);
 
+  // Station health: battery levels as voltage bands (health.csv)
+  const hrow = (t, v, variable = "battery_level") => ({ time_utc: t, station_id: "powometer", site_id: "shames_top_b",
+    variable, statistic: "point", value: String(v), unit: "1", quality: "good" });
+  const health = [hrow("2026-12-01T00:00:00Z", 3), hrow("2026-12-01T03:00:00Z", 0), hrow("2026-12-01T06:00:00Z", 9),
+                  hrow("2026-12-01T09:00:00Z", 2, "clock_offset"), hrow("2026-11-01T00:00:00Z", 5)];
+  const band = P.batteryBand(health, T("2026-11-30T00:00:00Z"));
+  eq("battery band: lows", band.low.map((p) => p.y), [3.6, 3.3, 4.2]);
+  eq("battery band: highs", band.high.map((p) => p.y), [3.7, 3.4, 4.3]);
+  eq("battery band: times", band.low.map((p) => new Date(p.x).toISOString()),
+     ["2026-12-01T00:00:00.000Z", "2026-12-01T03:00:00.000Z", "2026-12-01T06:00:00.000Z"]);
+  eq("battery band: no messages", P.batteryBand([], 0), { low: [], high: [] });
+
   document.getElementById("summary").textContent = failed ? `${failed} of ${n} FAILED` : `All ${n} checks OK`;
   document.title = failed ? "FAIL" : "PASS";
 })();

@@ -1,4 +1,4 @@
-# POW-O-METER published data: schema v1 (version 1.1)
+# POW-O-METER published data: schema v1 (version 1.2)
 
 This is the contract for the files under `v1/`. **Changes are add-only:**
 columns and variables are never renamed, removed or reordered. A breaking
@@ -17,6 +17,7 @@ change gets a new `v2/` alongside `v1/`. All changes are listed in
 | `status.json` | Station health: last observation and message, clock offset, battery, decode errors, and `alarms` (a list of `{id, message}`; empty when all is well). `battery_v` comes from the SD card; its time is `battery_v_time_utc` (1.1). `battery_bucket` is the radio's current level, `battery_bucket_upper_v` its upper voltage (1.1). `nearby` (1.1): per nearby station, the newest observation and the last fetch that brought new data |
 | `nearby_best.csv`, `nearby_recent.csv` | Nearby stations of other owners (1.1): same columns, published separately from POW-O-METER's own files. Each owner's licence applies (`sites.json`) |
 | `nearby_latest.json` | The most recent value of each variable per nearby station (1.1) |
+| `health.csv` | Station health per satellite message (1.2): `battery_level` and `clock_offset`, at the message's transmit time, the whole record (small). Same columns as the other CSV files |
 | `sites.json` | Stations and sites: coordinates, periods, licence per source |
 | `probes.json` | Snow depth probed by hand near the station (1.1), from `config/field_visits.yaml`. Per visit: `time_utc`, `station_id`, `site_id`, `who` (initials), `where` (`near_sensor`: a few metres from the sensor; `area`: around the station), `depths_cm` (every probe), and their `median_cm`, `min_cm`, `max_cm`. A check of how typical the sensor's spot is, **not** a calibration |
 | `datapackage.json` | Column definitions, units, CF standard names, licence |
@@ -59,6 +60,8 @@ was corrected.
 | `wind_speed` | `wind_speed` | km/h | Nearby stations only (1.1) |
 | `wind_from_direction` | `wind_from_direction` | degree | Nearby stations only (1.1): direction the wind blows from |
 | `precipitation_amount` | `precipitation_amount` | mm | Nearby stations only (1.1), statistic `sum` over the hour |
+| `battery_level` | – | 1 | `health.csv` only (1.2). The battery level a satellite message reports: 0 = below 3.4 V, then 0.1 V steps (1 = 3.4–3.5 V … 8 = 4.1–4.2 V), 9 = 4.2 V or more |
+| `clock_offset` | – | min | `health.csv` only (1.2). The station clock against the message's transmit time, in whole minutes: the first reading's time stamp minus the time expected from the transmit time. It includes how long the message waited to be sent, so a few minutes either way are normal; firmware v1.3 (from 2026-09-26) sets its clock at every transmission. Quality `missing` (qualifier `clock_unreadable`) when the time stamp cannot be read |
 
 **Nearby stations: time convention.** Their values are hourly (`mean` or
 `sum`); `time_utc` is the time the source gives. Whether that marks the start
@@ -85,6 +88,7 @@ station reports one) is the station's own measurement, statistic `point`.
 | `stuck` | Nearby stations: temperature unchanged for 12 h or more (1.1) |
 | `neighbour` | Nearby stations: temperature agrees with none of the other stations, allowing for elevation and inversions (1.1) |
 | `negative_amount` | Nearby stations: small negative precipitation, gauge noise (1.1) |
+| `clock_unreadable` | `health.csv`: the message's time stamp could not be read, so no clock offset (1.2) |
 | `C001`, `C002` … | Ids of manual corrections (`config/corrections.yaml` in the repository) |
 
 ## Licence
