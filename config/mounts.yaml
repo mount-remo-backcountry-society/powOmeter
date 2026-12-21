@@ -92,9 +92,26 @@ mounts:
   - id: M5
     site: shames_top_b
     from: 2026-09-26T20:45:00Z
-    until: null
+    until: 2026-12-20T19:40:00Z
     reference_m: 3.82
     method: tape
     uncertainty_m: 0.02
     quality: good
     notes: "New site. Tape 3.82 m on bare ground; v1.3 reads 3.81-3.84 m."
+
+  - id: M6
+    site: shames_top_b
+    from: 2026-12-20T21:00:00Z
+    until: null
+    reference_m: 4.94
+    method: chained
+    uncertainty_m: 0.05
+    quality: good
+    notes: >
+      Sensor raised 2026-12-20 as snow built up (straight up, not moved
+      sideways). Distance 1.81 m at
+      20:20 UTC (last reading before) and 2.93 m at 21:27 UTC (first after):
+      step +1.12 m, so 3.82 + 1.12 = 4.94 m. Station then reads 2.01 m;
+      the hand probes around the sensor at 20:50 UTC gave a median of
+      2.13 m (probe goes through the heather to the soil; the sensor's zero
+      is the heather top).

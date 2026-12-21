@@ -131,3 +131,21 @@ visits:
       depths_m: [1.85]
       where: near_sensor
     notes: "Visitor probed several times around the sensor at 10:45 local and reported 185 cm; the individual probe depths and exact spots were not recorded. More reliable than the 2026-12-02 probe. Not used for calibration."
+
+  - date: 2026-12-19
+    who: JK
+    work: [maintenance]
+    remount: false
+    disturbed: {from: 2026-12-19T19:00:00Z, until: 2026-12-19T21:00:00Z}
+    notes: "Snow wiped off the solar panel and knocked off the snow sensor; nothing else done. Visit around noon to early afternoon local (exact times not remembered), so the disturbed window is wide. SD log: the sensor's no-echo spell (16:54-19:24 UTC, snow on the sensor) and the low battery (3.60 V) both ended at 19:40 UTC (3.78 V)."
+
+  - date: 2026-12-20
+    who: JK
+    work: [sd_download, battery_swap, remount, enclosure_moved, probe]
+    remount: true
+    disturbed: {from: 2026-12-20T19:40:00Z, until: 2026-12-20T21:00:00Z}
+    probe:
+      time: 2026-12-20T20:50:00Z
+      depths_m: [2.12, 2.12, 2.12, 2.15, 2.14, 2.16]
+      where: near_sensor
+    notes: "SD download about 13:00 local, battery swapped for a fully charged one, then the snow sensor and the electronics box raised (they were getting buried). The box moved from the south (weather) side of the tree to the north side to avoid snow build-up: enclosure temperature may now run colder (less sun through the clear door), which can limit charging. Probed in a circle about 5 m across around the sensor at 13:50 local; two more probes on a slope (1.78 and 2.21 m) left out as outliers. Left about 14:00 local. Arrived about 12:40-12:50 local."

@@ -15,7 +15,7 @@ def test_real_config_is_valid():
 
 def test_loads_expected_content():
     c = load()
-    assert [m["id"] for m in c.mounts] == ["M1", "M2", "M2b", "M3", "M4", "M5"]
+    assert [m["id"] for m in c.mounts] == ["M1", "M2", "M2b", "M3", "M4", "M5", "M6"]
     assert {s["id"] for s in c.sites} == {"shames_top_a", "shames_top_b", "kasiks_high", "kasiks_low",
                                           "shames_bottom"}
     assert c.no_echo_cm == [498, 499, 500]
