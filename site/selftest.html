@@ -198,6 +198,13 @@
      ["2026-12-01T00:00:00.000Z", "2026-12-01T03:00:00.000Z", "2026-12-01T06:00:00.000Z"]);
   eq("battery band: no messages", P.batteryBand([], 0), { low: [], high: [] });
 
+  // Season range: from BC midnight on 1 October (07:00 UTC)
+  const iso = (ms) => new Date(ms).toISOString();
+  eq("season start in December", iso(P.seasonStart(T("2026-12-21T18:00:00Z"))), "2026-10-01T07:00:00.000Z");
+  eq("season start in March: last October", iso(P.seasonStart(T("2027-03-05T12:00:00Z"))), "2026-10-01T07:00:00.000Z");
+  eq("season start: 1 Oct just after BC midnight", iso(P.seasonStart(T("2026-10-01T07:30:00Z"))), "2026-10-01T07:00:00.000Z");
+  eq("season start: 30 Sep late evening BC", iso(P.seasonStart(T("2026-10-01T06:30:00Z"))), "2025-10-01T07:00:00.000Z");
+
   document.getElementById("summary").textContent = failed ? `${failed} of ${n} FAILED` : `All ${n} checks OK`;
   document.title = failed ? "FAIL" : "PASS";
 })();

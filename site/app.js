@@ -27,7 +27,9 @@
   const FRESH_H = 6;                       // radio sends 7x a day; longest normal gap ~5 h
   const STALE_H = 12;                      // = the no-message alarm (config/monitoring.yaml)
   const BUILD_STALE_H = 3;                 // publish runs every 5 min (GitHub skips some)
-  const CHART_DAYS = [1, 3, 7, 30];        // the range buttons; recent.csv holds 30 days
+  const CHART_DAYS = [1, 3, 7, 30, "season"];   // the range buttons; recent.csv holds 30 days,
+                                           // season.csv the season (every 3 h)
+  const SEASON_START = [10, 1];            // month, day: config/monitoring.yaml season.start
   const DEFAULT_DAYS = 3;
   const MIN_DEPTH_CM = 15;                // shallower shows as "Under 15 cm": bare-ground readings
                                            // scatter -14 to +7 cm, and thin snow squashes the heather
@@ -325,6 +327,15 @@
       return out;
     },
 
+    /** BC midnight (ms) of the season start (SEASON_START) on or before nowMs. */
+    seasonStart(nowMs) {
+      const d = new Date(nowMs + BC_OFFSET_H * H);
+      const [m, day] = SEASON_START;
+      let y = d.getUTCFullYear();
+      if (Date.UTC(y, m - 1, day) > d.getTime()) y -= 1;
+      return Date.UTC(y, m - 1, day) - BC_OFFSET_H * H;
+    },
+
     /** health.csv battery levels from `fromMs` on, as the voltage range each
      *  level stands for: {low, high}, each [{x, y}] (V), drawn as a band.
      *  Level 0 = below 3.4 V (drawn 3.3-3.4), 1 = 3.4-3.5 V ... 9 = 4.2 V or
@@ -417,7 +428,8 @@
 
   const state = { latest: null, status: null, sites: null, recent: [], site: null,
                   near: { stations: {} }, nearRows: [], probes: null, webcams: null, stations: [], hidden: new Set(),
-                  charts: {}, days: DEFAULT_DAYS, fetchedMs: null, camLive: [] };
+                  charts: {}, days: DEFAULT_DAYS, fetchedMs: null, camLive: [],
+                  season: [], seasonMs: null };
 
   // -- stations: POW-O-METER plus the published nearby stations ------------
   function stationList() {
@@ -773,7 +785,7 @@
     return def.probes && !state.hidden.has(STATION) ? POW.probesIn(state.probes, state.site, from, to) : [];
   }
 
-  function chartOptions(def, min, max, days, band) {
+  function chartOptions(def, min, max, days, band, season = false) {
     const muted = css("--text-muted"), grid = css("--grid"), axisLine = css("--axis"), midnight = css("--midnight");
     const hand = handProbes(def, min, max);
     // snow depth: the scale fits the lines shown and the probes (POW.depthLimits), not from zero
@@ -823,7 +835,7 @@
         freezing: { on: !!def.freezing },
         shallow: { on: !!def.shallow && band },
         probes: { list: hand },
-        arrows: { on: !!def.direction },
+        arrows: { on: !!def.direction && !season },        // too many to read over a season
         dayRow: { on: days <= DAY_ROW_MAX_DAYS },
         tooltip: { enabled: false },
       },
@@ -836,19 +848,40 @@
   // -- time range buttons: one choice for all charts, remembered in this browser --
   function renderRange() {
     for (const b of document.querySelectorAll("#range button")) {
-      b.setAttribute("aria-pressed", String(Number(b.dataset.days) === state.days));
+      b.setAttribute("aria-pressed", String(rangeOf(b) === state.days));
     }
-    $("charts-heading").textContent = state.days === 1 ? "Last 24 hours" : `Last ${state.days} days`;
+    const start = POW.bc(POW.seasonStart(Date.now()));
+    $("charts-heading").textContent = state.days === "season" ? `This season (since ${start.day} ${start.mon})`
+      : state.days === 1 ? "Last 24 hours" : `Last ${state.days} days`;
+  }
+
+  const rangeOf = (button) => (button.dataset.days === "season" ? "season" : Number(button.dataset.days));
+
+  // season.csv: fetched when the Season range is chosen, once per data refresh
+  async function loadSeason() {
+    if (state.seasonMs === state.fetchedMs) return;
+    state.season = POW.parseCSV(await getText("v1/season.csv"));
+    state.seasonMs = state.fetchedMs;
   }
 
   function renderCharts(now) {
-    const from = now - state.days * 24 * H;
-    const rows = state.recent.concat(state.nearRows);
+    const season = state.days === "season";
+    if (season && state.seasonMs !== state.fetchedMs) {
+      loadSeason().then(() => renderCharts(Date.now()), () => {
+        state.days = 30;                        // no season file: fall back to 30 days
+        renderRange();
+        renderCharts(Date.now());
+      });
+      return;
+    }
+    const from = season ? POW.seasonStart(now) : now - state.days * 24 * H;
+    const days = (now - from) / (24 * H);
+    const rows = season ? state.season : state.recent.concat(state.nearRows);
     const dirs = new Map();                     // wind direction at a station and time: title line and arrows
     for (const [sid, pts] of Object.entries(POW.series(rows, "wind_from_direction", from))) {
       for (const p of pts) if (p.y !== null) dirs.set(`${sid}|${p.x}`, p.y);
     }
-    const binH = PRECIP_BIN_H[state.days] || 1;
+    const binH = season ? 24 : PRECIP_BIN_H[state.days] || 1;
     for (const def of CHARTS) {
       const series = POW.series(rows, def.variable, from, { transform: def.transform });
       const shown = state.stations.filter((s) => series[s.id] && series[s.id].some((p) => p.y !== null));
@@ -859,7 +892,7 @@
       const foot = $(def.id + "-foot");
       head.hidden = wrap.hidden = !shown.length;
       const hand = handProbes(def, from, now);
-      if (foot) foot.hidden = !shown.length || (def.probes && !hand.length);
+      if (foot) foot.hidden = !shown.length || (def.probes && !hand.length) || (def.direction && season);
       if (note) note.hidden = !!shown.length;
       if (!shown.length) continue;
       if (def.bars) renderPrecipTotal(shown, series, from);
@@ -868,7 +901,7 @@
         borderColor: s.color, backgroundColor: s.color, hidden: state.hidden.has(s.id),
         ...(def.bars ? { type: "bar", barPercentage: 0.85, categoryPercentage: 1, borderWidth: 0 } : {}) }));
       const chart = state.charts[def.id] = new Chart($(def.id), { type: "line", data: { datasets },
-        options: chartOptions(def, from, now, state.days, !state.hidden.has(STATION) && POW.shallowBand(series[STATION])),
+        options: chartOptions(def, from, now, days, !state.hidden.has(STATION) && POW.shallowBand(series[STATION]), season),
         plugins: [dayRow, crosshair, freezing, shallow, probes, arrows] });
       chart.$dirs = dirs;
       chart.$binH = def.bars ? binH : 0;
@@ -893,8 +926,8 @@
       if (!t) return null;
       return `${s.short} ${t.mm.toFixed(1)} mm` + (t.missing ? ` (${t.missing} h without a reading)` : "");
     }).filter(Boolean);
-    const range = state.days === 1 ? "24 hours" : `${state.days} days`;
-    $("chart-precip-total").textContent = parts.length ? `Total in the last ${range}: ${parts.join(", ")}.` : "";
+    const range = state.days === "season" ? "this season" : state.days === 1 ? "in the last 24 hours" : `in the last ${state.days} days`;
+    $("chart-precip-total").textContent = parts.length ? `Total ${range}: ${parts.join(", ")}.` : "";
   }
 
   function renderTable(now) {
@@ -1157,7 +1190,7 @@
     if (CHART_DAYS.includes(days)) state.days = days;
     for (const b of document.querySelectorAll("#range button")) {
       b.addEventListener("click", () => {
-        state.days = Number(b.dataset.days);
+        state.days = rangeOf(b);
         store.set("powometer.days", state.days);
         renderRange();
         if (state.status) renderCharts(Date.now());

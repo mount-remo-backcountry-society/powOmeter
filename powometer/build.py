@@ -21,7 +21,7 @@ from . import OUT, ROOT, hourly, monitor, nearby, pipeline, radio, timing
 from .config import as_utc, load, site_at, validate
 from .decoders.powometer_payload import parse_payload
 
-SCHEMA_VERSION = "1.2"
+SCHEMA_VERSION = "1.3"
 RECENT_DAYS = 30                  # recent.csv: the days before the newest reading
 COLUMNS = ["time_utc", "station_id", "site_id", "variable", "statistic", "value", "unit",
            "source", "level", "approval", "quality", "qualifiers"]
@@ -33,6 +33,10 @@ DECIMALS = {"snow_depth": 0, "distance_to_surface": 3, "air_temperature": 2,
             "enclosure_temperature": 2, "wind_speed": 1, "wind_from_direction": 0,
             "precipitation_amount": 1}
 DEPLOYED = datetime(2025, 1, 26, 18, 58, 34, tzinfo=timezone.utc)
+BC_OFFSET = pd.Timedelta(hours=-7)  # BC civil time, fixed UTC-7 all year
+SEASON_VARIABLES = ["snow_depth", "air_temperature", "relative_humidity", "wind_speed", "wind_from_direction",
+                    "precipitation_amount"]
+SEASON_STEP_H = 3                   # season.csv: one value every 3 h (precipitation: every hour)
 
 
 def _num(v) -> str:
@@ -108,6 +112,33 @@ def health(cfg, messages) -> pd.DataFrame:
     df = pd.DataFrame(rows, columns=COLUMNS)
     df["time_utc"] = pd.to_datetime(df["time_utc"], utc=True)
     return df.drop_duplicates(["time_utc", "variable"])
+
+
+def season_start(cfg, newest: pd.Timestamp) -> pd.Timestamp:
+    """BC midnight of the season start (monitoring.yaml season.start, e.g.
+    "10-01") on or before `newest`."""
+    month, day = (int(x) for x in cfg.monitoring.get("season", {}).get("start", "10-01").split("-"))
+    local = newest + BC_OFFSET
+    start = pd.Timestamp(year=local.year, month=month, day=day, tz="UTC")
+    if start > local:
+        start = start.replace(year=local.year - 1)
+    return start - BC_OFFSET
+
+
+def season(cfg, hourly_df: pd.DataFrame, near_best: pd.DataFrame) -> pd.DataFrame:
+    """season.csv (1.3): the charted variables since the season start, for
+    the page's "Season" range: POW-O-METER from best_hourly (interpolated
+    hours) and the nearby stations, one value every SEASON_STEP_H hours
+    (precipitation every hour, so the page can sum it per day)."""
+    parts = [hourly_df, near_best]
+    df = pd.concat([p for p in parts if not p.empty], ignore_index=True)
+    if df.empty:
+        return df
+    start = season_start(cfg, hourly_df.time_utc.max() if not hourly_df.empty else df.time_utc.max())
+    df = df[(df.time_utc >= start) & df.variable.isin(SEASON_VARIABLES)]
+    local = df.time_utc + BC_OFFSET              # steps on BC hours 00, 03, 06 ...
+    on_step = (local.dt.hour % SEASON_STEP_H == 0) & (local.dt.minute == 0) & (local.dt.second == 0)
+    return df[on_step | (df.variable == "precipitation_amount")]
 
 
 def _status(cfg, obs: pd.DataFrame, best: pd.DataFrame, messages, unmatched, alarms, sd_report,
@@ -231,6 +262,9 @@ def _datapackage() -> dict:
                                    "poor and missing values excluded"),
             res("nearby_recent.csv", f"The rows of nearby_best.csv from the {RECENT_DAYS} days before its newest reading"),
             res("health.csv", "Station health per satellite message: battery_level and clock_offset (1.2)"),
+            res("season.csv", "Snow depth, temperature, humidity, wind speed and direction, and precipitation since the season start, "
+                              "every 3 hours (precipitation hourly); POW-O-METER interpolated, nearby stations as "
+                              "published (1.3)"),
         ],
         "variables": variables,
     }
@@ -274,6 +308,7 @@ def build(out_dir: Path = OUT) -> int:
     _write_csv(near_best, v1 / "nearby_best.csv", COLUMNS)
     _write_csv(recent(near_best), v1 / "nearby_recent.csv", COLUMNS)
     _write_csv(health(cfg, messages), v1 / "health.csv", COLUMNS)
+    _write_csv(season(cfg, hourly_df, near_best), v1 / "season.csv", COLUMNS)
 
     latest = {}
     for v, s in BEST:
