@@ -1,4 +1,4 @@
-# POW-O-METER published data: schema v1 (version 1.2)
+# POW-O-METER published data: schema v1 (version 1.3)
 
 This is the contract for the files under `v1/`. **Changes are add-only:**
 columns and variables are never renamed, removed or reordered. A breaking
@@ -17,6 +17,7 @@ change gets a new `v2/` alongside `v1/`. All changes are listed in
 | `status.json` | Station health: last observation and message, clock offset, battery, decode errors, and `alarms` (a list of `{id, message}`; empty when all is well). `battery_v` comes from the SD card; its time is `battery_v_time_utc` (1.1). `battery_bucket` is the radio's current level, `battery_bucket_upper_v` its upper voltage (1.1). `nearby` (1.1): per nearby station, the newest observation and the last fetch that brought new data |
 | `nearby_best.csv`, `nearby_recent.csv` | Nearby stations of other owners (1.1): same columns, published separately from POW-O-METER's own files. Each owner's licence applies (`sites.json`) |
 | `nearby_latest.json` | The most recent value of each variable per nearby station (1.1) |
+| `season.csv` | The charted variables since the season start (1 October, BC time) (1.3): `snow_depth`, `air_temperature`, `relative_humidity`, `wind_speed`, `wind_from_direction` and `precipitation_amount`, of POW-O-METER (from `best_hourly.csv`, so interpolated) and the nearby stations, one value every 3 hours at BC hours 00, 03, 06 …; `precipitation_amount` every hour. Same columns as the other CSV files. For the station page's "Season" range; for analysis use `best.csv` |
 | `health.csv` | Station health per satellite message (1.2): `battery_level` and `clock_offset`, at the message's transmit time, the whole record (small). Same columns as the other CSV files |
 | `sites.json` | Stations and sites: coordinates, periods, licence per source |
 | `probes.json` | Snow depth probed by hand near the station (1.1), from `config/field_visits.yaml`. Per visit: `time_utc`, `station_id`, `site_id`, `who` (initials), `where` (`near_sensor`: a few metres from the sensor; `area`: around the station), `depths_cm` (every probe), and their `median_cm`, `min_cm`, `max_cm`. A check of how typical the sensor's spot is, **not** a calibration |

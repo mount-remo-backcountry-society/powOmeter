@@ -3,7 +3,15 @@
 Consumers (Avalanche Canada, powWX, anyone else) can watch this file for
 changes to the published format. See `SCHEMA.md`.
 
-## v1.2: 2026-12 (not yet published)
+## v1.3: 2026-12 (not yet published)
+
+Additions only; nothing of v1.2 changes.
+- `season.csv`: the charted variables since the season start (1 October),
+  every 3 hours (precipitation hourly), POW-O-METER and the nearby stations,
+  same columns as the other CSV files. Used by the station page's "Season"
+  range.
+
+## v1.2: 2026-12-21
 
 Additions only; nothing of v1.1 changes.
 - `health.csv`: station health per satellite message, same columns as the

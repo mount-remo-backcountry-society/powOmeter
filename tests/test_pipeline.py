@@ -460,7 +460,7 @@ def test_health_csv(built):
     v13 = [int(r["value"]) for r in by_var["clock_offset"] if r["time_utc"] >= "2026-09-27" and r["value"]]
     assert len(v13) > 500 and max(abs(x) for x in v13) <= 30
     dp = json.load(open(built / "datapackage.json", encoding="utf-8"))
-    assert dp["version"] == "1.2" and "health" in {r["name"] for r in dp["resources"]}
+    assert dp["version"] >= "1.2" and "health" in {r["name"] for r in dp["resources"]}
     assert {"battery_level", "clock_offset"} <= set(dp["variables"])
 
 
@@ -475,3 +475,32 @@ def test_health_rows_from_messages():
     assert sorted(set(df.time_utc)) == sorted({m.transmit_utc for m in msgs})
     bad = dataclasses.replace(msgs[0], payload_text="garbage")
     assert build.health(cfg, [bad]).empty
+
+
+def test_season_csv(built):
+    """1.3: season.csv, the charted variables since 1 October (BC midnight),
+    every 3 h on BC hours, precipitation hourly; standard columns."""
+    import json
+    lines = open(built / "season.csv", encoding="utf-8").read().splitlines()
+    assert lines[0] == ",".join(build.COLUMNS)
+    rows = list(csv.DictReader(lines))
+    assert {r["variable"] for r in rows} <= set(build.SEASON_VARIABLES)
+    assert {"snow_depth", "air_temperature"} <= {r["variable"] for r in rows if r["station_id"] == "powometer"}
+    times = [datetime.strptime(r["time_utc"], "%Y-%m-%dT%H:%M:%SZ") for r in rows]
+    start = build.season_start(load(), pd.Timestamp(max(times), tz="UTC")).tz_localize(None)
+    assert min(times) >= start
+    for r, t in zip(rows, times):
+        if r["variable"] != "precipitation_amount":
+            assert (t.hour - 7) % 3 == 0 and t.minute == 0, r
+    dp = json.load(open(built / "datapackage.json", encoding="utf-8"))
+    assert dp["version"] == "1.3" and "season" in {r["name"] for r in dp["resources"]}
+
+
+def test_season_start():
+    """BC midnight of 1 October, on or before the newest reading."""
+    cfg = load()
+    ts = lambda s: pd.Timestamp(s)
+    assert build.season_start(cfg, ts("2026-12-21T18:00Z")) == ts("2026-10-01T07:00Z")
+    assert build.season_start(cfg, ts("2027-03-05T12:00Z")) == ts("2026-10-01T07:00Z")
+    assert build.season_start(cfg, ts("2026-10-01T07:30Z")) == ts("2026-10-01T07:00Z")
+    assert build.season_start(cfg, ts("2026-10-01T06:30Z")) == ts("2025-10-01T07:00Z")
