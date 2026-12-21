@@ -8,6 +8,13 @@ import pytest
 from powometer import sd
 
 REF = Path(__file__).parent / "fixtures" / "reference_sd_v0.csv"
+# The v0 reference (frozen 2026-10-03) knows the downloads up to 2026-09-26.
+# Later downloads add rows v0 never saw; the v0 comparisons leave them out.
+V0_LAST_DOWNLOAD = "2026-09-26_02"
+
+
+def known_to_v0(r):
+    return r.visit <= V0_LAST_DOWNLOAD
 
 
 @pytest.fixture(scope="module")
@@ -17,7 +24,7 @@ def v0():
 
 @pytest.fixture(scope="module")
 def rows_nocarry():
-    return [r for r in sd.load(carry_sync=False) if r.true_utc is not None]
+    return [r for r in sd.load(carry_sync=False) if r.true_utc is not None and known_to_v0(r)]
 
 
 @pytest.fixture(scope="module")
@@ -47,7 +54,7 @@ def test_v0_reproduced_exactly(v0, rows_nocarry):
 def test_carry_changes_only_previously_unrecoverable_rows(v0, rows_carry):
     """The extension may only ADD rows that v0 could not time; every v0 row
     must come out identical."""
-    timed = {fmt(r.true_utc): r for r in rows_carry if r.true_utc is not None}
+    timed = {fmt(r.true_utc): r for r in rows_carry if r.true_utc is not None and known_to_v0(r)}
     for ref in v0:
         r = timed.get(ref["true_utc"])
         assert r is not None and r.time_method == ref["time_method"]
@@ -130,3 +137,54 @@ def test_carried_offset_is_the_median_of_recent_syncs():
     bad = (9, w + dt.timedelta(hours=9), w + dt.timedelta(hours=9, minutes=2879 + 600))
     written, true = sd._clock_state(good + [bad])
     assert written == bad[1] and (true - written) == dt.timedelta(minutes=2879)
+
+
+# --- firmware v1.3 clock syncs (from 2026-09-26) ---------------------------
+
+def test_v13_clock_lines_are_syncs_and_do_not_reach_older_rows(tmp_path):
+    """v1.3 logs " - CLOCK: applied N s -> <UTC>" (or "RTC was untrusted;
+    set to <UTC>"): the RTC is on true UTC from that line on. Rows logged by
+    the older firmware earlier in the same file keep the carried clock."""
+    lines = ["2026-09-24T12:00:00, Setup Complete",
+             data_line(dt.datetime(2026, 9, 24, 12, 0, 0)),
+             "2026-09-26T12:30:00, Setup Complete (v1.3)",
+             data_line(dt.datetime(2026, 9, 26, 12, 30, 0)),
+             "2026-09-26T12:38:47,  - CLOCK: MSSTM=0x21b568a3 ticks=565536931 era=ERA3 -> 2026-09-26T20:39:40Z",
+             "2026-09-26T12:39:40,  - CLOCK: applied 53 s -> 2026-09-26T20:39:40",
+             "2026-09-26T12:47:00, Setup Complete (v1.3)",
+             data_line(dt.datetime(2026, 9, 26, 12, 47, 0)),
+             "2026-09-26T13:00:00,  - CLOCK: RTC was untrusted; set to 2026-09-26T21:00:00",
+             data_line(dt.datetime(2026, 9, 26, 13, 4, 0))]
+    p = tmp_path / "LOG.CSV"
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    st = {}
+    meas, syncs = sd.parse_log(p, st)
+    assert [(i, w) for i, w, _t in syncs] == [(2, dt.datetime(2026, 9, 26, 20, 39, 40)),
+                                              (3, dt.datetime(2026, 9, 26, 21, 0, 0))]
+    assert all(w == t for _i, w, t in syncs) and st["sync_from"] == 1
+    w = dt.datetime(2026, 9, 24, 19, 0)
+    carried = (w, w + dt.timedelta(minutes=2879))
+    out = sd.correct(meas, syncs, carried, st["sync_from"])
+    assert [m for *_x, m in out] == ["carried-sync", "extrapolated", "synced", "synced"]
+    assert out[0][1] - out[0][0] == dt.timedelta(minutes=2879)
+    assert all(true == dev for dev, true, _p, _m in out[1:])
+
+
+def test_old_logs_have_no_v13_syncs():
+    """No log before 2026-09-26 contains a v1.3 clock line, so v0 is untouched."""
+    for visit, src in sd.log_files():
+        if visit < "2026-09-26_03":
+            st = {}
+            sd.parse_log(src, st)
+            assert st["sync_from"] == 0, (visit, src.name)
+
+
+def test_2026_12_20_download_is_on_the_station_clock(rows_carry):
+    """The first v1.3 season: the RTC is synced at every transmission (0 to
+    -2 s), so true time = device time; the last row is just before the
+    download (about 13:00 BC time = 20:00 UTC)."""
+    new = [r for r in rows_carry if r.visit == "2026-12-20" and r.true_utc is not None]
+    assert len(new) > 7000
+    assert {r.time_method for r in new} == {"synced", "extrapolated"}
+    assert all(abs((r.true_utc - r.device_utc).total_seconds()) < 60 for r in new)
+    assert max(r.true_utc for r in new) == dt.datetime(2026, 12, 20, 19, 47, 47)

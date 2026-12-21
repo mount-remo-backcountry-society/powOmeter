@@ -368,15 +368,28 @@ def sheet_rows():
     return sheet, (last + timedelta(hours=8, minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def in_sheet_period(r, end):
-    return "2026-09-26T20:45" <= r["time_utc"] < end and r["source"] == "radio"
+def radio_since_move(end):
+    """The decoded radio readings of the sheet period, straight from the
+    radio route (not from best.csv: since the 2026-12-20 SD download the SD
+    card covers these days, and the matching radio copies are merged away).
+    Snow depth from the M5 reference, as the sheet did (3.82 m)."""
+    from powometer import assemble, radio
+    out = []
+    for r in assemble.radio_points(load(), radio.load_all()):
+        t = r["time_utc"].strftime("%Y-%m-%dT%H:%M:%SZ")
+        if not ("2026-09-26T20:45" <= t < end) or r["value"] is None:
+            continue
+        out.append({"time_utc": t, "variable": r["variable"], "value": r["value"]})
+        if r["variable"] == "distance_to_surface":
+            out.append({"time_utc": t, "variable": "snow_depth", "value": round((3.82 - r["value"]) * 100)})
+    return out
 
 
-def test_matches_sheet_since_the_move(built):
+def test_matches_sheet_since_the_move():
     """Radio readings since the move: same values as the sheet (which used
     the same decoder), and snow depth within 1 cm (sheet: metres, 3.82 m)."""
     sheet, end = sheet_rows()
-    best = [r for r in csv.DictReader(open(built / "best.csv", encoding="utf-8")) if in_sheet_period(r, end)]
+    best = radio_since_move(end)
     by_var = {}
     for r in best:
         by_var.setdefault(r["variable"], []).append(float(r["value"]))
@@ -400,7 +413,7 @@ def test_rebuild_is_identical(built, tmp_path):
 SHEET_INTERVAL_MS = 1.12094444443937 * 3600 * 1000     # deployed Apps Script (repo Code.gs: 4 x 998 s, not deployed)
 
 
-def test_times_match_sheet_since_the_move(built):
+def test_times_match_sheet_since_the_move():
     """F10: radio reading times agree with the sheet to the second, except
     for one known difference: the deployed Apps Script spaced a message's
     readings 1.12094444443937 h (4,035.4 s) apart and cut the result to
@@ -417,8 +430,7 @@ def test_times_match_sheet_since_the_move(built):
             sheet_step = math.floor(i * SHEET_INTERVAL_MS / 1000) - 3992 * i
             utc = datetime.strptime(t, "%Y-%m-%d %H:%M:%S") + timedelta(hours=8, seconds=-sheet_step)
             expected.add(utc.strftime("%Y-%m-%dT%H:%M:%SZ"))
-    ours = {r["time_utc"] for r in csv.DictReader(open(built / "best.csv", encoding="utf-8"))
-            if in_sheet_period(r, end) and r["variable"] == "air_temperature"}
+    ours = {r["time_utc"] for r in radio_since_move(end) if r["variable"] == "air_temperature"}
     assert ours == expected
 
 
