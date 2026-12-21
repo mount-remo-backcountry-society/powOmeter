@@ -9,6 +9,12 @@ each switchable so the v0 behaviour stays testable:
    that precedes it on the same clock. v0 left all such rows unrecoverable.
 2. The frozen-clock window 2025-01-31 -> 2025-02-17 is timed from satellite
    transmit times in raw/radio (see frozen.py), not from a sheet export.
+3. Firmware v1.3 (from 2026-09-26) logs its clock syncs differently:
+   " - CLOCK: applied N s -> <UTC>" (and "RTC was untrusted; set to <UTC>",
+   "... RTC repaired -> <UTC>"). Each leaves the RTC on true UTC, so it is
+   read as a sync with zero offset from that line on. Rows logged before the
+   first v1.3 start-up in the same file (older firmware, older clock state)
+   are never extrapolated from a v1.3 sync.
 
 Why LOG.CSV and not DATA.CSV: LOG.CSV holds every "Data:" row AND every
 clock sync in true append order, so each row can be tied to the clock state
@@ -38,6 +44,9 @@ LOG_NAME = re.compile(r"^LOG.*[.]CSV$", re.IGNORECASE)
 LINE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}), (.*)$")
 TS = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})")
 TFM = re.compile(r"TIME FROM MODEM: (-?\d+)-(-?\d+)-(-?\d+) (-?\d+):(-?\d+)")
+CLOCK_SET = re.compile(r"^ - CLOCK: (?:applied -?\d+ s -> |RTC was untrusted; set to |large correction .* RTC repaired -> )"
+                       r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})")
+V13_SETUP = "Setup Complete (v"      # start-up line of firmware v1.3 and later
 
 FIELDS = ["datetime", "batt_v", "memory", "snow_depth_min_mm", "snow_depth_max_mm",
           "snow_depth_median_mm", "air_2m_temp_deg_c", "air_2m_temp_rh_prct",
@@ -91,9 +100,12 @@ def parse_log(path: Path | ZipMember, stats: dict | None = None):
     measurements: (index, device_utc, parts); syncs: (index, written, true).
     If `stats` is given, it receives the number of "Data:" lines and of those
     rejected as unreadable (wrong field count or timestamp), which used to be
-    dropped silently (code review F7)."""
+    dropped silently (code review F7), and `sync_from`: the measurement index
+    of the first v1.3 start-up if the file has v1.3 clock syncs (see correct)."""
     meas, syncs, pending = [], [], {}
     n_data = n_rejected = 0
+    v13_start = None
+    has_v13_sync = False
     for raw in _lines(path):
         m = LINE.match(raw.rstrip("\n").rstrip("\r"))
         if not m:
@@ -107,6 +119,16 @@ def parse_log(path: Path | ZipMember, stats: dict | None = None):
                 meas.append((len(meas), loose_dt(g) + PST, tuple(parts)))
             else:
                 n_rejected += 1
+        elif msg.startswith(V13_SETUP):
+            if v13_start is None:
+                v13_start = len(meas)
+        elif msg.startswith(" - CLOCK: "):
+            g = CLOCK_SET.match(msg)
+            if g:
+                t = loose_dt(g)          # the RTC now holds true UTC
+                if PLAUSIBLE[0] <= t < PLAUSIBLE[1]:
+                    syncs.append((len(meas), t, t))
+                    has_v13_sync = True
         elif msg.startswith(" - Arduino Old Time:"):
             pending = {}
         elif "TIME FROM MODEM" in msg:
@@ -133,13 +155,17 @@ def parse_log(path: Path | ZipMember, stats: dict | None = None):
                     syncs.append((len(meas), written, true))
             pending = {}
     if stats is not None:
-        stats.update(data_lines=n_data, rejected=n_rejected)
+        stats.update(data_lines=n_data, rejected=n_rejected,
+                     sync_from=(v13_start or 0) if has_v13_sync else 0)
     return meas, syncs
 
 
-def correct(meas, syncs, carried=None):
+def correct(meas, syncs, carried=None, sync_from=0):
     """Attach a true UTC time to each measurement (v0 rules), with an optional
     carried-in sync (written, true) from the preceding log on the same clock.
+    Rows before the first sync are extrapolated from it only from measurement
+    index `sync_from` on (a v1.3 sync says nothing about the clock of the
+    older firmware that logged before it in the same file).
     Returns a list of (device_utc, true_utc | None, parts, method)."""
     out = []
     starts = [s[0] for s in syncs]
@@ -158,7 +184,7 @@ def correct(meas, syncs, carried=None):
 
     for pos, (idx, dev, parts) in enumerate(meas):
         true_utc, method = None, None
-        if syncs:
+        if syncs and (idx >= sync_from or idx >= starts[0]):
             j = bisect.bisect_right(starts, idx) - 1
             q = "extrapolated" if j < 0 else "synced"
             _, written, true = syncs[max(j, 0)]
@@ -256,7 +282,7 @@ def load(raw_dir: Path = RAW, carry_sync: bool = True, report: list | None = Non
 
     merged: dict[tuple, tuple] = {}
     for k, (visit, meas, syncs) in enumerate(parsed):
-        for dev, true_utc, parts, method in correct(meas, syncs, carried_for.get(k)):
+        for dev, true_utc, parts, method in correct(meas, syncs, carried_for.get(k), stats[k]["sync_from"]):
             key = (parts[0], parts[6], parts[9])      # device ts + temp + pressure
             rank = RANK.get(method, 0)
             prev = merged.get(key)
