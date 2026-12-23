@@ -131,6 +131,20 @@
   eq("depth change: no reading within 3 h of the start", P.depthChange(dc, "b", 48), null);
   eq("depth change: under 15 cm at the start", P.depthChange(dc, "b", 72), null);
   eq("depth change: no readings", P.depthChange([], "b", 24), null);
+  // the Bottom tab: a nearby station (hourly, statistic "point", no 15 cm limit)
+  const nr = (t, variable, value, quality = "good", station = "avcan_58") => ({ time_utc: t, station_id: station,
+    site_id: "sb", variable, statistic: "point", value: String(value), quality, approval: "working" });
+  const nb = [nr("2026-12-01T18:00:00Z", "snow_depth", 5), nr("2026-12-02T18:00:00Z", "snow_depth", 12),
+              nr("2026-12-02T19:00:00Z", "snow_depth", 90, "suspect"), nr("2026-12-02T19:00:00Z", "snow_depth", 137, "good", "avcan_57")];
+  const nbNow = P.nearbyNow(nb, "avcan_58", "sb", "snow_depth", T("2026-12-02T19:30:00Z"));
+  eq("nearby now: newest good value of that station", [nbNow.value, nbNow.ms, nbNow.state], [12, T("2026-12-02T18:00:00Z"), "fresh"]);
+  eq("nearby now: old value is stale", P.nearbyNow(nb, "avcan_58", "sb", "snow_depth", T("2026-12-04T18:00:00Z")).state, "stale");
+  eq("nearby now: none", P.nearbyNow(nb, "avcan_58", "sb", "wind_speed", T("2026-12-02T19:30:00Z")), null);
+  eq("nearby depth change (under 15 cm is fine)", P.depthChange(nb, "sb", 24, "avcan_58"), 7);
+  eq("nearby depth change: not mixed into POW-O-METER's", P.depthChange(nb, "sb", 24), null);
+  eq("wind from; none when calm, or from another hour",
+     [P.windFrom({ value: 3, ms: 1 }, { value: 22, ms: 1 }), P.windFrom({ value: 0.4, ms: 1 }, { value: 22, ms: 1 }),
+      P.windFrom({ value: 3, ms: 2 }, { value: 22, ms: 1 }), P.windFrom(null, null)], ["NNE", "", "", ""]);
   eq("depth change text", [P.changeText(18), P.changeText(-5), P.changeText(0), P.changeText(null)],
      ["+18 cm", "−5 cm", "0 cm", "–"]);
 

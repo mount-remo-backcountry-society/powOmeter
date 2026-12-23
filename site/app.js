@@ -69,6 +69,7 @@
   // (hourly bars over 7 or 30 days would be thinner than a pixel on a phone)
   const PRECIP_BIN_H = { 1: 1, 3: 1, 7: 6, 30: 24 };
   const STATION = "powometer";
+  const BOTTOM = "avcan_58";               // the "Bottom" tab: Shames, bottom of the hill (Ministry station)
   const OWN_NAME = "Shames POW-O-METER";
   // short names with the values while a chart is touched; other stations use their full name
   const SHORT_NAMES = { powometer: "Shames High", avcan_56: "Kasiks High", avcan_57: "Kasiks Low", avcan_58: "Shames Low" };
@@ -349,21 +350,43 @@
       };
     },
 
-    /** Change in POW-O-METER's snow depth (cm) over `hours` up to its newest
+    /** Newest reading of a nearby station's variable, in the shape of nowValue,
+     *  or null. Suspect values are left out, as in the charts. */
+    nearbyNow(rows, station, site, variable, nowMs) {
+      let v = null;
+      for (const r of rows) {
+        if (r.station_id !== station || r.site_id !== site || r.variable !== variable || r.value === "" ||
+            !CHART_QUALITIES.includes(r.quality)) continue;
+        if (!v || POW.ms(r.time_utc) > POW.ms(v.time_utc)) v = r;
+      }
+      if (!v) return null;
+      const age = POW.ageHours(v.time_utc, nowMs);
+      return { value: Number(v.value), ms: POW.ms(v.time_utc), age, state: POW.freshness(age),
+               quality: v.quality, approval: v.approval };
+    },
+    /** Where the wind comes from ("NNE"), or "" when it is calm or the
+     *  direction is from another time than the speed (both from nearbyNow). */
+    windFrom(speed, dir) {
+      return speed && dir && dir.ms === speed.ms && speed.value >= CALM_KMH ? POW.compass(dir.value) : "";
+    },
+
+    /** Change in a station's snow depth (cm) over `hours` up to its newest
      *  reading at the site, or null: when no reading lies within CHANGE_TOL_H
-     *  of the start, or either end is under MIN_DEPTH_CM (not a depth yet).
+     *  of the start, or either end of POW-O-METER's is under MIN_DEPTH_CM (not
+     *  a depth yet; nearby stations have no such limit, below zero counts as 0).
      *  A change in depth, not new snow: new snow settles, and wind moves it. */
-    depthChange(rows, site, hours) {
-      const pts = rows.filter((r) => r.station_id === STATION && r.site_id === site && r.variable === "snow_depth" &&
-          r.statistic === "median" && r.value !== "" && CHART_QUALITIES.includes(r.quality))
+    depthChange(rows, site, hours, station = STATION) {
+      const own = station === STATION, statistic = own ? "median" : "point";
+      const pts = rows.filter((r) => r.station_id === station && r.site_id === site && r.variable === "snow_depth" &&
+          r.statistic === statistic && r.value !== "" && CHART_QUALITIES.includes(r.quality))
         .map((r) => ({ ms: POW.ms(r.time_utc), cm: Number(r.value) }));
       if (!pts.length) return null;
       const end = pts.reduce((a, p) => (p.ms > a.ms ? p : a));
       const t = end.ms - hours * H;
       const start = pts.reduce((a, p) => (Math.abs(p.ms - t) < Math.abs(a.ms - t) ? p : a));
       if (Math.abs(start.ms - t) > CHANGE_TOL_H * H) return null;
-      if (Math.round(start.cm) < MIN_DEPTH_CM || Math.round(end.cm) < MIN_DEPTH_CM) return null;
-      return Math.round(end.cm) - Math.round(start.cm);
+      if (own && (Math.round(start.cm) < MIN_DEPTH_CM || Math.round(end.cm) < MIN_DEPTH_CM)) return null;
+      return POW.displayDepth(end.cm) - POW.displayDepth(start.cm);
     },
     /** "+18 cm", "−5 cm", "0 cm"; "–" for no value */
     changeText(cm) {
@@ -429,7 +452,7 @@
   const state = { latest: null, status: null, sites: null, recent: [], site: null,
                   near: { stations: {} }, nearRows: [], probes: null, webcams: null, stations: [], hidden: new Set(),
                   charts: {}, days: DEFAULT_DAYS, fetchedMs: null, camLive: [],
-                  season: [], seasonMs: null };
+                  season: [], seasonMs: null, tab: "top" };
 
   // -- stations: POW-O-METER plus the published nearby stations ------------
   function stationList() {
@@ -461,10 +484,10 @@
         `These files were built ${POW.ageText(built)}, so everything below may be older than it looks.`);
     } else if (f === "stale") {
       b.className = "banner stale";
-      b.append(el("strong", { text: "No recent data: don’t rely on these values." }));
+      b.append(el("strong", { text: "No recent data from POW-O-METER: don’t rely on its values." }));
     } else if (f === "late") {
       b.className = "banner late";
-      b.append(el("strong", { text: "Later than usual. " }),
+      b.append(el("strong", { text: "POW-O-METER is later than usual. " }),
         "The station sends 7 times a day, so this may only be a delay.");
     } else {
       b.hidden = true;
@@ -490,24 +513,68 @@
     }
   }
   // under the snow depth: its change over 24, 48 and 72 h (not with old data, nor before there is snow)
-  function depthChanges(v) {
+  function depthChanges(v, rows, site, station) {
     $("now-depth-change").replaceChildren();
     if (!v || v.state === "stale") return;
-    const ch = CHANGE_HOURS.map((h) => [h, POW.depthChange(state.recent, state.site, h)]);
+    const ch = CHANGE_HOURS.map((h) => [h, POW.depthChange(rows, site, h, station)]);
     if (ch.every(([, cm]) => cm === null)) return;
     $("now-depth-change").append(el("div", { class: "tile-change" },
       el("div", { class: "tile-label", text: "Depth change" }),
       el("div", { class: "changes" }, ...ch.map(([h, cm]) => el("div", {},
         el("div", { class: "tile-age", text: `${h} h` }), el("div", { class: "change-value", text: POW.changeText(cm) }))))));
   }
+  // -- tabs above the boxes: POW-O-METER ("Top") or Shames bottom of the hill.
+  //    Only while the Ministry station is published; the page opens on Top. --
+  function renderTabs() {
+    const top = state.stations.find((s) => s.id === STATION), bottom = state.stations.find((s) => s.id === BOTTOM);
+    $("now-tabs").hidden = !bottom;
+    if (!bottom) state.tab = "top";
+    const name = (word, s) => POW.stationLabel(word, s && s.elev);
+    $("tab-top").textContent = name("Top", top);
+    $("tab-bottom").textContent = name("Bottom", bottom);
+    for (const t of document.querySelectorAll("#now-tabs button")) {
+      const on = t.dataset.tab === state.tab;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+    }
+    const panel = $("now-panel");
+    for (const [k, v] of [["role", "tabpanel"], ["aria-labelledby", `tab-${state.tab}`]]) {
+      if (bottom) panel.setAttribute(k, v); else panel.removeAttribute(k);
+    }
+    $("bottom-credit").textContent = (bottom && bottom.licence) || "";
+    $("bottom-credit").hidden = state.tab !== "bottom";
+  }
+  function showTab(tab) {
+    state.tab = tab;
+    if (!state.status) return;
+    const now = Date.now();
+    renderTabs();
+    renderTiles(now);
+    renderUpdated(now);
+  }
+  function renderBottomTiles(now) {
+    const site = POW.currentSite(state.sites, BOTTOM);
+    const get = (variable) => POW.nearbyNow(state.nearRows, BOTTOM, site, variable, now);
+    const depth = get("snow_depth"), temp = get("air_temperature"), wind = get("wind_speed");
+    const own = (v) => !!v && (!depth || v.ms !== depth.ms);
+    tile("now-depth", "now-depth-value", "Snow depth", depth, (v) => `${POW.displayDepth(v)} cm`, true, now);
+    depthChanges(depth, state.nearRows, site, BOTTOM);
+    tile("now-temp", "now-temp", "Air temperature", temp, POW.fmtTemp, own(temp), now);
+    // the station has no humidity sensor: its wind instead
+    tile("now-rh", "now-rh", "Wind", wind, (v) => `${Math.round(v)} km/h`, own(wind), now);
+    const from = POW.windFrom(wind, get("wind_from_direction"));
+    if (from) $("now-rh").append(el("div", { class: "tile-age", text: `from ${from}` }));
+  }
+
   function renderTiles(now) {
     const depth = POW.nowValue(state.latest, "snow_depth", state.site, now);
     const temp = POW.nowValue(state.latest, "air_temperature", state.site, now);
     const rh = POW.nowValue(state.latest, "relative_humidity", state.site, now);
     const times = [depth, temp, rh].filter(Boolean).map((v) => v.ms);
     state.readingMs = times.length ? Math.max(...times) : null;
+    if (state.tab === "bottom") { renderBottomTiles(now); return; }
     tile("now-depth", "now-depth-value", "Snow depth", depth, POW.depthText, true, now);
-    depthChanges(depth);
+    depthChanges(depth, state.recent, state.site, STATION);
     const own = (v) => !!v && (!depth || v.ms !== depth.ms);
     tile("now-temp", "now-temp", "Air temperature", temp, POW.fmtTemp, own(temp), now);
     tile("now-rh", "now-rh", "Humidity", rh, (v) => `${Math.round(v)}%`, own(rh), now);
@@ -1133,6 +1200,7 @@
     const now = Date.now();
     state.stations = stationList();
     renderBanner(now);
+    renderTabs();
     renderTiles(now);
     renderUpdated(now);
     renderPicker();
@@ -1174,13 +1242,14 @@
   }
 
   // -- "Next message about 09:29–09:49 · ↻ Refresh" in the snow depth box
-  //    (no time once the message is overdue: the warning line says so) --
+  //    (no time once the message is overdue: the warning line says so; nor on
+  //    the Bottom tab, whose station does not report by satellite message) --
   function renderUpdated(now) {
     if (state.fetchedMs === null || state.readingMs === undefined) return;
     $("updated").hidden = false;
     const st = state.status.stations[STATION];
     const next = POW.nextMessage(st.last_message_utc, st.clock_offset_min, now);
-    $("next").textContent = next === null ? "" : POW.nextText(next, now) + " ·";
+    $("next").textContent = next === null || state.tab === "bottom" ? "" : POW.nextText(next, now) + " ·";
   }
 
   function start() {
@@ -1209,6 +1278,16 @@
       if (t) t.scrollIntoView();
     };
     window.addEventListener("hashchange", openHash);
+    const tabs = [...document.querySelectorAll("#now-tabs button")];
+    for (const t of tabs) {
+      t.addEventListener("click", () => showTab(t.dataset.tab));
+      t.addEventListener("keydown", (e) => {               // two tabs: either arrow goes to the other
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const other = tabs.find((x) => x !== t);
+        showTab(other.dataset.tab);
+        other.focus();
+      });
+    }
     const button = $("refresh");
     let busy = null;                       // the refresh under way, so taps don't pile up
     const refresh = () => busy || (busy = (async () => {
