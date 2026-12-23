@@ -255,6 +255,13 @@ publishes and the demo keeps its last version.
   same limit as the "no message" alarm. A separate red message, "the data
   processing has stopped", means the publish workflow itself has not run
   for 3 hours.
+- **The tabs above the boxes:** "Top" is POW-O-METER, "Bottom" the Ministry's
+  station at the bottom of the hill. The page always opens on Top. The
+  Bottom tab shows wind instead of humidity (that station sends none), the
+  newest values not marked suspect, and the Ministry's credit from
+  `sites.json`. The same colours and age limits apply. The tabs disappear by
+  themselves when that station is not published, as on the demo page. The
+  station is the constant `BOTTOM` in `app.js`.
 - **In the snow depth box**, under the value: the reading's time and age
   ("Tue 16 Dec, 14:05 (2 h ago)"). Temperature and humidity show their own
   time only when it differs (for example when falling snow blocks the snow

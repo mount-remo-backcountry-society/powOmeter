@@ -14,6 +14,7 @@ Scenarios (times are relative to now, so ages look right):
     negative          snow depth slightly below zero: shows as 0 on the main view
     alarms            two open alarms in Station health
     nearby_fault      Kasiks High temperature fault (flagged suspect, left out of the chart)
+    bottom_old        the station at the bottom of the hill has sent nothing for 20 h (Bottom tab)
     webcam_off        webcams switched off
     webcam_stopped    the chairlift camera has sent no new image for 30 h
     probes            two hand probes on the snow chart (one of three probes, with a bar); one
@@ -42,7 +43,7 @@ from powometer import OUT, build  # noqa: E402
 from powometer.config import load  # noqa: E402
 
 SCENARIOS = ["fresh", "late", "stale", "pipeline_stopped", "storm", "site_a_values", "negative", "alarms",
-             "nearby_fault", "webcam_off",
+             "nearby_fault", "bottom_old", "webcam_off",
              "webcam_stopped", "probes"]
 STEP = timedelta(minutes=67)
 iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -94,7 +95,7 @@ def nearby(scenario, now):
     t0 = now.replace(minute=0, second=0, microsecond=0)
     for sid, (site, elev) in stations.items():
         first = len(rows)                                            # this station's newest row
-        for k in range(31 * 24):
+        for k in range(20 if scenario == "bottom_old" and sid == "avcan_58" else 0, 31 * 24):
             t = t0 - timedelta(hours=k)
             temp = -2 + 4 * math.sin((t.hour - 15) / 24 * 2 * math.pi) - (elev - 1150) * 0.0065
             q, ql = "good", ""
@@ -113,6 +114,7 @@ def nearby(scenario, now):
                 if k != 5:                                            # (one hour without a reading)
                     rows.append(row(t, "precipitation_amount", round(rain, 1), "mm", site=site, station=sid,
                                     statistic="sum", source="avcan"))
+                rows.append(row(t, "snow_depth", round(80 - k * 0.05), "cm", site=site, station=sid, source="avcan"))
             if sid == "avcan_56":                                     # and Kasiks High a snow sensor
                 rows.append(row(t, "snow_depth", round(160 - k * 0.1), "cm", site=site, station=sid,
                                 source="avcan"))

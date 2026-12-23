@@ -25,7 +25,12 @@
     <a href="v1/SCHEMA.md">v1/</a>.</p></noscript>
 
   <section aria-label="Now">
-    <div class="tiles">
+    <!-- shown by app.js while the station at the bottom of the hill is published -->
+    <div id="now-tabs" class="tabs" role="tablist" aria-label="Station" hidden>
+      <button type="button" role="tab" id="tab-top" data-tab="top" aria-controls="now-panel">Top</button>
+      <button type="button" role="tab" id="tab-bottom" data-tab="bottom" aria-controls="now-panel">Bottom</button>
+    </div>
+    <div id="now-panel" class="tiles">
       <!-- the snow depth, its time, when the next message is due, and its change over 24, 48 and 72 h -->
       <div id="now-depth" class="tile">
         <div id="now-depth-value"></div>
@@ -36,6 +41,7 @@
       <div id="now-temp" class="tile"></div>
       <div id="now-rh" class="tile"></div>
     </div>
+    <p id="bottom-credit" class="small muted" hidden></p>
   </section>
 
   <section>
@@ -94,7 +100,7 @@
   </section>
 
   <section>
-    <h2>Last 24 hours</h2>
+    <h2>Last 24 hours at POW-O-METER</h2>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Time</th><th class="num">Snow</th><th class="num">Temp.</th><th class="num">Humidity</th></tr></thead>

@@ -78,6 +78,13 @@ h3 { font-size: 1rem; margin: 1.2rem 0 .4rem; }
 .banner.late::before { content: "\26A0\FE0E  "; }
 .banner.stale::before { content: "\26D4\FE0E  "; }
 
+/* station tabs above the Now tiles */
+.tabs { display: flex; margin: 1rem 0 .75rem; border-bottom: 1px solid var(--axis); }
+.tabs button { flex: 1; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none;
+               padding: .55rem .5rem; color: var(--text-secondary); }
+.tabs button[aria-selected="true"] { border-bottom-color: var(--link); color: var(--text-primary); font-weight: 600; }
+#bottom-credit { margin: .5rem 0 0; }
+
 /* Now tiles */
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 #now-depth { grid-column: 1 / -1; }
